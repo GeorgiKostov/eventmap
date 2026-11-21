@@ -91,7 +91,7 @@ export default function PartnerShowcase() {
         <div className={styles.browserFrame}>
           <div className={styles.browserBar}>
             <span className={styles.browserDots} aria-hidden="true"><i /><i /><i /></span>
-            <span>okolo.events/yourfestival</span>
+            <span>okolo.events/{t.partnerShowcaseSlug}</span>
             <Link href="/partners/demo" aria-label={t.partnerShowcaseOpenDemo}><ArrowRight size={15} /></Link>
           </div>
           <Link

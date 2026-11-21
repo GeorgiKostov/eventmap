@@ -109,6 +109,7 @@ function pinCollection(events, selectedId) {
 
 export default function PartnerDemo() {
   const { lang, t, chooseLanguage } = useLanguage();
+  const contactHref = `mailto:hello@okolo.events?subject=${encodeURIComponent(t.partnerShowcaseMailSubject)}&body=${encodeURIComponent(t.partnerShowcaseMailBody)}`;
   const mapNode = useRef(null);
   const mapRef = useRef(null);
   const [day, setDay] = useState('all');
@@ -239,7 +240,7 @@ export default function PartnerDemo() {
             <button className={`${styles.filterButton} ${partnerOnly ? styles.active : ''}`} onClick={togglePartnerOnly} aria-pressed={partnerOnly}>
               <Funnel size={15} weight="bold" /> {t.partnerDemoOnly}
             </button>
-            <a href="mailto:hello@okolo.events?subject=Festival%20map%20partnership" onClick={() => track('partner_demo_contact', { placement: 'header' })}>
+            <a href={contactHref} onClick={() => track('partner_demo_contact', { placement: 'header' })}>
               {t.partnerDemoContact} <ArrowSquareOut size={14} />
             </a>
           </div>
@@ -308,7 +309,7 @@ export default function PartnerDemo() {
             <h2>{t[selected.title]}</h2>
             <p><MapPin size={15} /> {t[selected.venue]}</p>
             <p className={styles.sampleText}>{t.partnerDemoSampleDescription}</p>
-            <a href="mailto:hello@okolo.events?subject=Festival%20map%20partnership" onClick={() => track('partner_demo_contact', { placement: 'detail' })}>{t.partnerDemoBuildMine}</a>
+            <a href={contactHref} onClick={() => track('partner_demo_contact', { placement: 'detail' })}>{t.partnerDemoBuildMine}</a>
           </article>
         )}
       </section>

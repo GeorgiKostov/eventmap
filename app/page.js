@@ -118,6 +118,13 @@ function addDays(dateStr, n) {
 function locale(lang) {
   return lang === 'de' ? 'de-AT' : lang === 'bg' ? 'bg-BG' : 'en-GB';
 }
+function fmtKm(km, lang) {
+  return new Intl.NumberFormat(locale(lang), { style: 'unit', unit: 'kilometer', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(km);
+}
+// "1 event" / "3 events" — singular and plural come from i18n (eventOne/events, placeOne/places).
+function countLabel(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
 function fmtDay(dateStr, lang, t) {
   if (dateStr === todayStr()) return t.today;
   if (dateStr === todayStr(1)) return t.tomorrow;
@@ -496,8 +503,8 @@ function calDates(ev) {
 function calLocation(ev) {
   return [ev.venue, ev.address, ev.town].filter(Boolean).join(', ');
 }
-function calDetails(ev) {
-  const src = ev.source_url ? `\n\nQuelle: ${ev.source_url}` : '';
+function calDetails(ev, sourceLabel = 'Source') {
+  const src = ev.source_url ? `\n\n${sourceLabel}: ${ev.source_url}` : '';
   return `${eventSummary(ev)}${src}`.trim();
 }
 function calTimezone(ev) {
@@ -506,18 +513,18 @@ function calTimezone(ev) {
 
 // "Add to Google Calendar" — opens a prefilled event, no file download (the
 // download path never worked reliably on mobile / for Google).
-function googleCalUrl(ev) {
+function googleCalUrl(ev, sourceLabel) {
   const d = calDates(ev);
-  const p = new URLSearchParams({ action: 'TEMPLATE', text: ev.title, dates: `${d.start}/${d.end}`, location: calLocation(ev), details: calDetails(ev) });
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: ev.title, dates: `${d.start}/${d.end}`, location: calLocation(ev), details: calDetails(ev, sourceLabel) });
   if (!d.allDay) p.set('ctz', calTimezone(ev));
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
 }
 // Outlook.com / Microsoft 365 web compose.
-function outlookCalUrl(ev) {
+function outlookCalUrl(ev, sourceLabel) {
   const d = calDates(ev);
   const p = new URLSearchParams({
     path: '/calendar/action/compose', rru: 'addevent', subject: ev.title,
-    startdt: d.startIso, enddt: d.endIso, location: calLocation(ev), body: calDetails(ev),
+    startdt: d.startIso, enddt: d.endIso, location: calLocation(ev), body: calDetails(ev, sourceLabel),
     allday: String(d.allDay),
   });
   return `https://outlook.live.com/calendar/0/deeplink/compose?${p.toString()}`;
@@ -525,7 +532,7 @@ function outlookCalUrl(ev) {
 // .ics download (Apple Calendar, Thunderbird, anything else). RFC-5545 TEXT
 // values must escape \\ ; , and newlines — unescaped commas in LOCATION were
 // why imports mis-parsed.
-function makeIcs(ev) {
+function makeIcs(ev, sourceLabel) {
   const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
   const d = calDates(ev);
   const dtLines = d.allDay
@@ -536,7 +543,7 @@ function makeIcs(ev) {
     `UID:okolo-${ev.id}@okolo.events`, ...dtLines,
     `SUMMARY:${esc(ev.title)}`,
     `LOCATION:${esc(calLocation(ev))}`,
-    ev.description || ev.source_url ? `DESCRIPTION:${esc(calDetails(ev))}` : null,
+    ev.description || ev.source_url ? `DESCRIPTION:${esc(calDetails(ev, sourceLabel))}` : null,
     ev.source_url ? `URL:${esc(ev.source_url)}` : null,
     'END:VEVENT', 'END:VCALENDAR',
   ].filter(Boolean).join('\r\n');
@@ -1142,7 +1149,12 @@ export default function Home({ partnerSlug = null } = {}) {
     // Saving something is the clearest "I intend to go" signal a visitor gives us,
     // and the newsletter is literally "we'll remind you of these every week" — so
     // this is the one moment the offer answers a need they just expressed.
-    if (on) maybePromptNewsletter();
+    if (on) {
+      let first = false;
+      try { first = !localStorage.getItem('okolo_saved_hint'); localStorage.setItem('okolo_saved_hint', '1'); } catch { /* private mode */ }
+      if (first) showToast(t.savedHint);
+      maybePromptNewsletter();
+    }
     // The save already happened locally; the counter is best-effort. A failed
     // request must never cost the user their saved event.
     fetch('/api/react', {
@@ -2258,7 +2270,7 @@ export default function Home({ partnerSlug = null } = {}) {
                 </button>
               ))}
               {qResults.length === 0 && qLoading && <div className="search-loading">{t.searching}</div>}
-              {qResults.length === 0 && !qLoading && <div className="search-empty">{t.emptyTitle}</div>}
+              {qResults.length === 0 && !qLoading && <div className="search-empty">{t.searchEmpty}</div>}
             </div>
           </div>
         )}
@@ -2440,9 +2452,9 @@ export default function Home({ partnerSlug = null } = {}) {
   // of a precise one (the coordinate is a centroid, not where the event is).
   function locDistMeta(ev) {
     if (isOnlineVenue(ev)) return null;
-    const km = distKm(refPoint, ev).toFixed(1).replace('.', ',');
-    if (ev.geo_precision === 'town') return <> · {t.inTown.replace('{town}', ev.town)} · ≈{km} km</>;
-    return <> · {ev.town || ev.venue} · {km} km</>;
+    const km = fmtKm(distKm(refPoint, ev), lang);
+    if (ev.geo_precision === 'town') return <> · {t.inTown.replace('{town}', ev.town)} · ≈{km}</>;
+    return <> · {ev.town || ev.venue} · {km}</>;
   }
 
   function eventList(onPick) {
@@ -2475,8 +2487,10 @@ export default function Home({ partnerSlug = null } = {}) {
             {t.emptyTitle}
             <br />
             <button onClick={() => mapObj.current?.easeTo({ zoom: Math.max(0, mapObj.current.getZoom() - 2) })}>{t.zoomOut}</button>
-            <br />
-            <span>{t.knowOne} 📷</span>
+            {(whenMode === 'today' || whenMode === 'tomorrow') && kindFilter !== 'place' && (
+              <><br /><button onClick={() => setWhenMode('next7')}>{t.showNext7}</button></>
+            )}
+            {activeFilterCount > 0 && <><br /><button onClick={resetFilters}>{t.resetFilters}</button></>}
           </div>
         </div>
       );
@@ -2649,9 +2663,13 @@ export default function Home({ partnerSlug = null } = {}) {
                 ? <>{ev.town}<br /><span className="mutedt">{t.townGroupHint}</span></>
                 : [ev.venue, ev.address, ev.town].filter(Boolean).join(', ') || '—'}
             </span></div>
-            <div><span className="k">🚗</span><span className="mutedt">{distKm(refPoint, ev).toFixed(1).replace('.', ',')} km {t.away}</span></div>
-            {!place && ev.age_min != null && (
-              <div><span className="k">👨‍👩‍👧</span><span className="mutedt">{t.ageRec.replace('{min}', ev.age_min).replace('{max}', ev.age_max ?? '99')}</span></div>
+            <div><span className="k">🚗</span><span className="mutedt">{fmtKm(distKm(refPoint, ev), lang)} {t.away}</span></div>
+            {!place && (ev.age_min != null || ev.age_max != null) && (
+              <div><span className="k">👨‍👩‍👧</span><span className="mutedt">{
+                ev.age_min != null && ev.age_max != null ? t.ageRec.replace('{min}', ev.age_min).replace('{max}', ev.age_max)
+                : ev.age_min != null ? t.agePlus.replace('{min}', ev.age_min)
+                : t.ageUpTo.replace('{max}', ev.age_max)
+              }</span></div>
             )}
             {place && ev.seasonal && (
               <div><span className="k">📅</span><span className="mutedt">{ev.seasonal}</span></div>
@@ -2689,13 +2707,13 @@ export default function Home({ partnerSlug = null } = {}) {
                   <>
                     <div className="menu-scrim" onClick={() => setCalMenu(false)} />
                     <div className="calmenu">
-                      <a className="calmenu-item" href={googleCalUrl(ev)} target="_blank" rel="noreferrer" onClick={() => { track('calendar_add', { target: 'google', id: ev.id }); setCalMenu(false); }}>
+                      <a className="calmenu-item" href={googleCalUrl(ev, t.source)} target="_blank" rel="noreferrer" onClick={() => { track('calendar_add', { target: 'google', id: ev.id }); setCalMenu(false); }}>
                         <span className="ic">📅</span>{t.calGoogle}
                       </a>
-                      <a className="calmenu-item" href={outlookCalUrl(ev)} target="_blank" rel="noreferrer" onClick={() => { track('calendar_add', { target: 'outlook', id: ev.id }); setCalMenu(false); }}>
+                      <a className="calmenu-item" href={outlookCalUrl(ev, t.source)} target="_blank" rel="noreferrer" onClick={() => { track('calendar_add', { target: 'outlook', id: ev.id }); setCalMenu(false); }}>
                         <span className="ic">📆</span>{t.calOutlook}
                       </a>
-                      <button className="calmenu-item" onClick={() => { track('calendar_add', { target: 'ics', id: ev.id }); makeIcs(ev); setCalMenu(false); }}>
+                      <button className="calmenu-item" onClick={() => { track('calendar_add', { target: 'ics', id: ev.id }); makeIcs(ev, t.source); setCalMenu(false); }}>
                         <span className="ic">🍏</span>{t.calIcs}
                       </button>
                     </div>
@@ -2801,7 +2819,12 @@ export default function Home({ partnerSlug = null } = {}) {
   // Counts line: pins mode shows the filtered loaded rows (as before); cells
   // mode has no per-row data client-side, so it falls back to the server's
   // unfiltered-by-list total for the current viewport.
-  const resultsCountLine = mode === 'cells' ? t.resultsCount.replace('{n}', viewTotal) : `${filtered.length} ${t.events}`;
+  const eventsCount = countLabel(filteredEvents.length, t.eventOne, t.events);
+  const placesCount = countLabel(filteredPlaces.length, t.placeOne, t.places);
+  const resultsCountLine = mode === 'cells' ? t.resultsCount.replace('{n}', viewTotal)
+    : kindFilter === 'event' ? eventsCount
+    : kindFilter === 'place' ? placesCount
+    : `${eventsCount} · ${placesCount}`;
   // Truncation is user-visible (review finding #2): over a dense city the 800-row
   // cap means the map shows only the soonest events — say so instead of letting
   // "800 events" read as "all events".
@@ -2840,7 +2863,11 @@ export default function Home({ partnerSlug = null } = {}) {
                   {mode === 'cells' ? (
                     resultsCountLine
                   ) : (
-                    <><strong>{filteredEvents.length}</strong> {t.events} · <strong>{filteredPlaces.length}</strong> {t.places}</>
+                    <>
+                      {kindFilter !== 'place' && <><strong>{filteredEvents.length}</strong> {filteredEvents.length === 1 ? t.eventOne : t.events}</>}
+                      {kindFilter === 'all' && ' · '}
+                      {kindFilter !== 'event' && <><strong>{filteredPlaces.length}</strong> {filteredPlaces.length === 1 ? t.placeOne : t.places}</>}
+                    </>
                   )}
                 </span>
                 {calendarCity && (
@@ -2899,7 +2926,7 @@ export default function Home({ partnerSlug = null } = {}) {
                   {selected.kind === 'place' ? placeStatusLabel(selected, t) : fmtWhenShort(selected, lang, t)}
                   {selected.kind !== 'place' && isOngoingAt(selected, dFrom) && <span className="ongoing-tag">{t.ongoing}</span>}
                 </span>
-                <span className="m">{[selected.venue, selected.town].filter(Boolean).join(', ')} · {distKm(refPoint, selected).toFixed(1).replace('.', ',')} km</span>
+                <span className="m">{[selected.venue, selected.town].filter(Boolean).join(', ')} · {fmtKm(distKm(refPoint, selected), lang)}</span>
                 {selected.kind !== 'place' && <span className="d">{eventSummary(selected)}</span>}
               </span>
               <button className="morebtn" onClick={(e) => { e.stopPropagation(); setDetailFull(true); }} aria-label={t.learnMore}><CaretRight size={18} weight="bold" /></button>
@@ -2915,7 +2942,7 @@ export default function Home({ partnerSlug = null } = {}) {
             <span><i className="legend-pin place" />{t.legendPlace}</span>
             <span><i className="legend-pin event community" />{t.legendCommunity}</span>
             <span><i className="legend-pin event gold" />{t.legendHighlight}</span>
-            <span><i className="legend-pin event count" />{t.moreAtVenue}</span>
+            <span><i className="legend-pin event count" />{t.legendCount}</span>
             <span><i className="legend-town-group">5</i>{t.legendTownGroup}</span>
             <span><i className="legend-cluster">12</i>{t.legendCluster}</span>
           </div>
@@ -3085,7 +3112,7 @@ export default function Home({ partnerSlug = null } = {}) {
                   </button>
                 </form>
                 {nl.err && <p className="nl-err">{nl.err}</p>}
-                <p className="nl-fine">{t.nlConsent} <a href="/datenschutz" target="_blank" rel="noreferrer">{t.privacyLink}</a></p>
+                <p className="nl-fine">{t.nlConsent} <a href="/datenschutz" target="_blank" rel="noreferrer">{t.privacyLink}</a>.</p>
               </>
             )}
           </div>

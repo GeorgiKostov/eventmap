@@ -833,9 +833,11 @@ a.menuitem { text-decoration: none; }
 .toast {
   position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 20px);
   z-index: 70; background: var(--ink); color: #fff;
-  font-size: 13px; font-weight: 650; border-radius: 999px; padding: 11px 18px;
-  white-space: nowrap; opacity: 0; pointer-events: none; transition: all 0.3s;
-  box-shadow: var(--shadow-lg); max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+  font-size: 13px; font-weight: 650; border-radius: 20px; padding: 11px 18px;
+  opacity: 0; pointer-events: none; transition: all 0.3s;
+  /* short toasts stay one line; longer hints wrap instead of being cut off */
+  width: max-content; max-width: min(92vw, 420px); text-align: center; line-height: 1.35;
+  box-shadow: var(--shadow-lg);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .loading {

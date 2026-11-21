@@ -12,8 +12,11 @@ const COPY = {
   bg: { title: 'Избери издание на бюлетина', intro: 'Избери наличния си район или поискай еднократно известие, когато Okolo стартира в твоя град.', invalid: 'Този личен линк е невалиден или вече не е активен.' },
 };
 
-export async function generateMetadata() {
-  return { title: 'Newsletter preferences', robots: { index: false, follow: false } };
+export async function generateMetadata({ searchParams }) {
+  const query = await searchParams;
+  const headerLang = (await headers()).get('x-okolo-lang');
+  const lang = LANGS.includes(query?.lang) ? query.lang : LANGS.includes(headerLang) ? headerLang : 'en';
+  return { title: (COPY[lang] || COPY.en).title, robots: { index: false, follow: false } };
 }
 
 export default async function NewsletterPreferencesPage({ searchParams }) {
