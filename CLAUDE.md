@@ -19,14 +19,19 @@ legacy identifiers keep the old string.
 **four-weekend Linz coverage/retention test** (the real go/no-go gate). Do not build far past what
 that test needs (accounts, ticketing, multi-region, native apps) without George's say-so.
 
+> **Private files live in `internal/`.** It is a separate private repo (`GeorgiKostov/okolo-internal`), cloned into
+> `internal/` and ignored here, because this repo is public. Memory, the todo list, strategy, partnership, outreach and
+> sales material, and scratch files (`internal/tmp/`) go there. Commit and push those changes inside `internal/`.
+> Never add partner contacts, strategy, pricing, outreach drafts or secrets to this public repo.
+
 ## Session start ritual (always, before anything else)
 
 1. Read `agents/architect.md` — your operating system.
 2. Read `agents/README.md` — agent map.
 3. Read `docs/design/design-doc.md` — product bible (skim if already in context).
-4. Read `tasks/todo.md` — the work queue; if empty, propose from the design doc's open items.
+4. Read `internal/tasks/todo.md` — the work queue; if empty, propose from the design doc's open items.
 5. Read `tasks/lessons.md` — mistakes and reusable lessons from George's feedback.
-6. Read `memory/project-eventmap.md` — where things stand across sessions.
+6. Read `internal/memory/project-eventmap.md` — where things stand across sessions.
 
 If a file is missing, skip it and continue. Do not stop.
 
@@ -126,8 +131,8 @@ automation prompt, because the next model will not read that prompt.
 
 ## Post-commit housekeeping (after every commit)
 
-1. `tasks/todo.md` — flip completed `[x]`, add newly-surfaced items.
-2. `memory/project-eventmap.md` — update "Where things stand" if it changed.
+1. `internal/tasks/todo.md` — flip completed `[x]`, add newly-surfaced items.
+2. `internal/memory/project-eventmap.md` — update "Where things stand" if it changed.
 3. `tasks/lessons.md` — append a lesson if George corrected something or a mistake was made.
 4. Affected docs — if code changed a spec/decision, update the relevant file in `docs/`.
 

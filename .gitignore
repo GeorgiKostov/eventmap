@@ -9,3 +9,10 @@ data/uploads/*
 data/umkreis.db*
 env.local
 .vercel
+
+# Private companion repo (GeorgiKostov/okolo-internal) and local scratch: never public
+internal/
+tmp/
+outputs/
+output/presentations/
+output/readiness-audit-*.md

@@ -323,4 +323,4 @@ micro-events we simply crawl. Nearest build expression is a **"claim your event"
    The plumbing is not the moat — aggregation + family lens + retained audience is. Watch that we don't
    optimize ourselves out of the loop we're trying to own.
 
-See `tasks/todo.md` for the actionable queue and `docs/decisions/` for locked calls.
+See `internal/tasks/todo.md` for the actionable queue and `docs/decisions/` for locked calls.

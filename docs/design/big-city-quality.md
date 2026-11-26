@@ -102,7 +102,7 @@ the only option, and for most (small-Gemeinde one-offs) the town centroid is hon
 built at all: cap to high-value events only (inside the 5 zones, family-tagged, upcoming, or
 carrying interest taps). Not needed for the Linz test.
 
-**Sequencing note:** the regeocode repair run already queued in `tasks/todo.md` (post-cooldown
+**Sequencing note:** the regeocode repair run already queued in `internal/tasks/todo.md` (post-cooldown
 `scripts/regeocode.mjs`) should run *after* stage 1 lands, so the sweep benefits from the registry.
 The self-hosted Nominatim (docs/architecture/eu-scale-extraction.md) makes all of this faster but
 none of it depends on it.
@@ -136,7 +136,7 @@ knows; a JS-SPA yields the same empty-extraction signature repeatedly) or by han
 - **Visibility:** the rot detector planned in the EU-scale doc reports blocked sources as their own
   section with reason + age + suggested next step (outreach email, custom parser, headless render).
   A blocked source is an **outreach queue item**, not noise — `robots`/`tos` blocks map directly to
-  the George-sends-an-email track (briefs/outreach-emails-de.md), `js_spa` maps to the
+  the George-sends-an-email track (internal/briefs/outreach-emails-de.md), `js_spa` maps to the
   custom-parser backlog.
 - **Hard rule 7 fit:** rule 7 says a source that can't be re-crawled must be flagged rather than
   left looking scheduled. `blocked_reason` is that flag, made queryable instead of prose.
@@ -265,7 +265,7 @@ in its ring) even though it's absent from `probed-all-1823.json`. What *is* real
 - Per-zone working sources: Wien 127 / Linz 104 / Innsbruck 84 / Graz 63 / Salzburg 62. **Graz has
   the thinnest ring and ≥51 skipped-unsniffed candidates inside it** (an undercount — only 197 of
   1,027 skipped towns had cached centroids to measure with).
-- Conclusion: the CMS-fingerprint sweep already queued in `tasks/todo.md` (extend
+- Conclusion: the CMS-fingerprint sweep already queued in `internal/tasks/todo.md` (extend
   `probe-sources.mjs` to sniff generator meta/asset paths) is *also* the biggest coverage lever
   for the Graz zone specifically — run it scoped to the 5 zones first, before any Stage-3 search
   spend.

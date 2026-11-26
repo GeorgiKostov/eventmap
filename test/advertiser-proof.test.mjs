@@ -50,9 +50,12 @@ test('paid proof covers impressions, opens, and source referrals on all current 
   assert.match(weekend, /weekend_map_open/);
 });
 
-test('the proof contract defines metrics, caveats, and outside-Okolo work', () => {
+// internal/ is the private okolo-internal clone; public checkouts and CI skip the todo checks.
+const hasInternal = fs.existsSync(new URL('../internal/tasks/todo.md', import.meta.url));
+
+test('the proof contract defines metrics, caveats, and outside-Okolo work', { skip: !hasInternal && 'internal/ repo not cloned' }, () => {
   const doc = read('docs/ops/advertiser-proof.md');
-  const todo = read('tasks/todo.md');
+  const todo = read('internal/tasks/todo.md');
 
   assert.match(doc, /Europe\/Vienna/);
   assert.match(doc, /not an IAB viewability claim/);

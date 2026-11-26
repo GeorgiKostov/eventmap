@@ -15,7 +15,7 @@
 
 Repository work is complete. The remaining operator-owned setup—internal-device opt-out, PostHog
 dashboard creation, monthly Search Console/channel exports and campaign allow-lists—is tracked at
-the top of [`tasks/todo.md`](../../tasks/todo.md).
+the top of [`internal/tasks/todo.md`](../../tasks/todo.md).
 
 This is the validation-phase measurement contract for partner conversations. The output is an
 internal PostHog dashboard plus a dated PDF/export for a named campaign — not a public publisher

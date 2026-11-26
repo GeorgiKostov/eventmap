@@ -12,7 +12,7 @@ See [the decision](../decisions/2026-10-27-no-paid-ai.md).
 > This spec defines the automation pipeline for the weekly Okolo growth engine. We automate each
 > live Austrian edition after fail-closed checks; social distribution stays manual.
 >
-> **What exists now** (the strategy around it: `docs/strategy/growth-system.md`):
+> **What exists now** (the strategy around it: `internal/docs/strategy/growth-system.md`):
 > | Piece | Where |
 > |---|---|
 > | City/area channel registry (10 cities, DE + BG) | `lib/city-channels.js` |

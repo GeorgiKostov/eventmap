@@ -10,9 +10,9 @@ execute in their lane. Read this after `agents/architect.md`, before role docs.
 - `docs/design/design-doc.md` — the product bible (what/why/architecture/sources/strategy)
 - `CLAUDE.md` / `AGENTS.md` — operating system + hard rules
 - `docs/decisions/` — dated ADR-style notes (append-only)
-- `tasks/todo.md` — current work queue
+- `internal/tasks/todo.md` — current work queue
 - `tasks/lessons.md` — mistakes + reusable lessons from George's feedback
-- `memory/project-eventmap.md` — session continuity
+- `internal/memory/project-eventmap.md` — session continuity
 - `briefs/mining-brief.md` — data-source quirks and mining rules
 
 ## Role ownership

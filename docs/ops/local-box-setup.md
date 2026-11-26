@@ -382,7 +382,7 @@ municipal servers faster.
 
 ## 7. Watch-items after cutover
 
-- Actions minutes worry (tasks/todo.md) disappears with the workflow disabled.
+- Actions minutes worry (internal/tasks/todo.md) disappears with the workflow disabled.
 - `zero_streak`/tier drift: first box runs should show `skipped (not due)` counts comparable to
   Actions runs — if everything crawls every day, the timer is firing more than once or tiers lost.
 - Nominatim disk: `docker system df` monthly. `--drop` was NOT run, so the incremental-update path

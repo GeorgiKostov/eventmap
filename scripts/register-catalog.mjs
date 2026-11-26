@@ -1,6 +1,6 @@
 // Register a probed discovery catalog (data/catalog/probed-*.json) into `sources`.
 //
-// Replaces the ad-hoc SQL that registration used to be (tasks/todo.md, doc-agent
+// Replaces the ad-hoc SQL that registration used to be (internal/tasks/todo.md, doc-agent
 // finding (a)). Every gate that discovery is supposed to apply lives here, so a
 // catalog can't quietly register something the crawler may not or should not fetch:
 //

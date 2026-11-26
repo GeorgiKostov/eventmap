@@ -51,7 +51,7 @@ nothing about AI indexing. `AI_BOT_TOKENS` carries a comment forbidding their re
 3. **Stuttgart: honor it, and ask.** `www.stuttgart.de` carries a bare `User-agent: ClaudeBot /
    Disallow: /`. It was the biggest city in the DE scope at 92 extracted / 67 published events, and
    we were crawling it nightly in violation of our own rule. Now `ai_bot_policy`, events
-   `status='removed'`, and stuttgart.de is an outreach target (`docs/partnerships/README.md` §3) —
+   `status='removed'`, and stuttgart.de is an outreach target (`internal/docs/partnerships/README.md` §3) —
    we give linkback and we are not a training crawler, so they may well say yes if asked.
 
 ## How it is implemented

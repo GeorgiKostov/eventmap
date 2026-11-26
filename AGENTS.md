@@ -36,14 +36,19 @@ multi-region expansion, native apps, or other post-validation scope without Geor
 
 ## Session start ritual
 
+> **Private files live in `internal/`.** It is a separate private repo (`GeorgiKostov/okolo-internal`), cloned into
+> `internal/` and ignored here, because this repo is public. Memory, the todo list, strategy, partnership, outreach and
+> sales material, and scratch files (`internal/tmp/`) go there. Commit and push those changes inside `internal/`.
+> Never add partner contacts, strategy, pricing, outreach drafts or secrets to this public repo.
+
 Before substantive repository work:
 
 1. Read `agents/architect.md` — operating loop and review role.
 2. Read `agents/README.md` — agent map.
 3. Read `docs/design/design-doc.md` — product bible; skim only if it is already in context.
-4. Read `tasks/todo.md` — work queue; if empty, derive proposals from the design doc's open items.
+4. Read `internal/tasks/todo.md` — work queue; if empty, derive proposals from the design doc's open items.
 5. Read `tasks/lessons.md` — mistakes and reusable lessons from George's feedback.
-6. Read `memory/project-eventmap.md` — cross-session state.
+6. Read `internal/memory/project-eventmap.md` — cross-session state.
 7. Check `skills/README.md` for a relevant repository skill.
 
 If any file is missing, skip it and continue. Do not stop solely because an orientation file is
@@ -216,8 +221,8 @@ check without leaving a server behind.
 
 After every commit, update only what the commit actually changed:
 
-1. `tasks/todo.md` — mark completed items and add newly surfaced work.
-2. `memory/project-eventmap.md` — update “Where things stand” if the project state changed.
+1. `internal/tasks/todo.md` — mark completed items and add newly surfaced work.
+2. `internal/memory/project-eventmap.md` — update “Where things stand” if the project state changed.
 3. `tasks/lessons.md` — append a lesson when George corrected an error or a reusable mistake
    occurred.
 4. Affected docs — update the relevant spec, decision, runbook, or design document when code changed
