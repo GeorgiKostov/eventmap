@@ -9,6 +9,7 @@ test('administration and waste collection are not events', () => {
     'Gemeinderatssitzung', '4. Gemeinderatssitzung', 'Öffentliche Sitzung des Gemeinderates', 'Gemeinderat',
     'Notarsprechtag', 'Amtstag Notariat Dr. Eberhard Wölfer', 'Sprechtag Volksanwaltschaft', 'Bürgermeister Sprechstunde',
     'Kostenlose Rechtsberatung', 'Sprechstunde_Community_Nurse', 'Betriebsanlagen-Sprechtage bei der BH Freistadt',
+    'BETRIEBSURLAUB last 23.12.2026 - 06.01.2026', 'Betriebsurlaub Gasthof Silvia', 'Betriebsferien',
   ]) assert.equal(isNonEventTitle(t), true, t);
 });
 
