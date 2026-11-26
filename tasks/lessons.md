@@ -1322,3 +1322,10 @@ of what it wrote (`min/max(starts_at)`, `status`). If every row is dated on the 
 showing a default filter, not its calendar. Same audit: `townCentroid()` matched "Steinerkirchen
 an der Traun" to the town Traun. Words after "an der/bei/im" name a river or a neighbouring town, not
 the place itself.
+
+## 2026-11-26 — closure notices are not events
+
+A reader flagged "BETRIEBSURLAUB last 23.12.2026 - 06.01.2026" (the source typo'd the end year). The real bug was that
+holiday closures were on the map at all: 31 rows across last-space, Gasthof Silvia, Dorfwirt Raab. **Lesson:**
+when a reader reports a wrong field, first ask whether the row should exist; add the pattern to `lib/non-events.js`
+and backfill with `scripts/unpublish-non-events.mjs`.
