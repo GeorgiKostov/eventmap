@@ -1,4 +1,5 @@
 import { publicBaseUrl, publicUrl } from '../lib/public-url.js';
+import { BLOCKED_BOTS } from '../lib/blocked-bots.js';
 
 const BASE_URL = publicBaseUrl();
 
@@ -12,8 +13,8 @@ export default function robots() {
   return {
     rules: [
       { userAgent: '*', ...publicRules },
-      // Named groups replace the wildcard rules, so retain the same policy.
-      { userAgent: 'AhrefsBot', ...publicRules },
+      // SEO-index crawlers: no users, but they kept Neon awake (lib/blocked-bots.js).
+      { userAgent: BLOCKED_BOTS, disallow: '/' },
     ],
     sitemap: publicUrl('sitemap.xml'),
     host: BASE_URL,

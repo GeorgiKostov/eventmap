@@ -2,10 +2,15 @@ import { NextResponse } from 'next/server';
 import { LANGS, languageFromCountry } from './lib/i18n.js';
 import { canonicalSeoPath } from './lib/seo-pages.js';
 import { canonicalEventPath } from './lib/event-aliases.js';
+import { isBlockedBot } from './lib/blocked-bots.js';
 
 const LANG_COOKIE = 'okolo-lang';
 
 export async function middleware(request) {
+  if (isBlockedBot(request.headers.get('user-agent'))) {
+    return new NextResponse(null, { status: 403 });
+  }
+
   const canonicalPath = canonicalSeoPath(request.nextUrl.pathname)
     || canonicalEventPath(request.nextUrl.pathname);
   if (canonicalPath) {
