@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { react, getEvent, REACTION_KINDS } from '../../../lib/db.js';
 import { limit, hashIp } from '../../../lib/ratelimit.js';
+import { invalidateEventLanding } from '../../../lib/event-landing-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,5 +37,7 @@ export async function POST(req) {
   if (!(await getEvent(id))) return NextResponse.json({ error: messages.bad }, { status: 404 });
 
   const count = await react(id, kind, hashIp(req), { on: body?.on !== false });
+  // Reports can flip the landing page's warning banner; interest counts may lag a day.
+  if (kind !== 'interest') invalidateEventLanding(id);
   return NextResponse.json({ ok: true, count });
 }

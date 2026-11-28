@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { getEventLanding, nearbyUpcomingEvents } from '../../../lib/db.js';
+import { cachedEventLanding, cachedNearbyUpcomingEvents } from '../../../lib/event-landing-cache.js';
 import { validDateOf, validTimeOf } from '../../../lib/event-time.js';
 import { channelForPoint } from '../../../lib/city-channels.js';
 import { eventDescription, eventJsonLd } from '../../../lib/event-jsonld.js';
@@ -45,7 +45,7 @@ function formatEventDate(value, locale, options) {
 
 export async function generateMetadata({ params }) {
   const { id } = await params;
-  const ev = await getEventLanding(id);
+  const ev = await cachedEventLanding(id);
   const t = await pageCopy();
   if (!ev) return { title: `${t.notFound} — Okolo` };
   const isArchived = ev.status === 'expired';
@@ -76,12 +76,12 @@ export async function generateMetadata({ params }) {
 
 export default async function EventPage({ params, searchParams }) {
   const { id } = await params;
-  const ev = await getEventLanding(id);
+  const ev = await cachedEventLanding(id);
   if (!ev) notFound();
   const t = await pageCopy();
   const lang = await pageLang();
   const isArchived = ev.status === 'expired';
-  const nearby = await nearbyUpcomingEvents({
+  const nearby = await cachedNearbyUpcomingEvents({
     lat: ev.lat,
     lng: ev.lng,
     excludeId: ev.id,

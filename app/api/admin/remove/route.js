@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { setEventStatus } from '../../../../lib/db.js';
 import { isAdmin } from '../../../../lib/admin-auth.js';
+import { invalidateEventLanding } from '../../../../lib/event-landing-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ export async function GET(req) {
 
   const row = await setEventStatus(idRaw, 'removed');
   if (!row) return new NextResponse(`Eintrag ${idRaw} nicht gefunden.`, { status: 404 });
+  invalidateEventLanding(idRaw);
   return new NextResponse(`Entfernt: „${row.title}" (ID ${row.id}). Der Eintrag ist nicht mehr auf der Karte.`, {
     status: 200,
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },

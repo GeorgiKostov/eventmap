@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { getEventLanding } from '../../../lib/db.js';
+import { cachedEventLanding } from '../../../lib/event-landing-cache.js';
 import { validDateOf } from '../../../lib/event-time.js';
 
 export const alt = 'Okolo event details';
@@ -9,7 +9,7 @@ export const revalidate = 86400;
 
 export default async function EventImage({ params }) {
   const { id } = await params;
-  const ev = await getEventLanding(id);
+  const ev = await cachedEventLanding(id);
   const title = ev?.title || 'Okolo';
   const displayTitle = title.length > 130 ? `${title.slice(0, 127).trimEnd()}…` : title;
   const titleSize = displayTitle.length > 100 ? 44 : displayTitle.length > 70 ? 50 : displayTitle.length > 40 ? 56 : 64;
