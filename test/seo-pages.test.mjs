@@ -16,6 +16,7 @@ import {
   seoDateRangeLabel,
   seoCityForPoint,
   todayRange,
+  tomorrowRange,
   upcomingMonthSlugs,
 } from '../lib/seo-pages.js';
 import robots from '../app/robots.js';
@@ -65,6 +66,8 @@ test('builds canonical nested month and permanent intent paths', () => {
 });
 
 test('today uses the Vienna-local calendar date', () => {
+  assert.deepEqual(tomorrowRange(new Date('2026-12-31T22:30:00Z')), { from: '2027-01-01', to: '2027-01-01' });
+  assert.deepEqual(tomorrowRange(new Date('2026-11-29T20:00:00Z')), { from: '2026-11-30', to: '2026-11-30' });
   assert.deepEqual(todayRange(new Date('2026-08-31T22:30:00Z')), { from: '2026-09-01', to: '2026-09-01' });
 });
 

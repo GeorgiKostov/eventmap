@@ -10,7 +10,7 @@ import {
   cityPath,
   isIndexableEventCount,
   monthRange,
-  todayRange,
+  todayRange, tomorrowRange,
   upcomingMonthSlugs,
 } from '../lib/seo-pages.js';
 
@@ -55,6 +55,7 @@ export default async function sitemap() {
     { key: 'city', ...cityPageRange() },
     ...months,
     { key: 'heute', ...todayRange() },
+    { key: 'morgen', ...tomorrowRange() },
     { key: 'kinder', ...cityPageRange(), kids: true },
     { key: 'wochenende', from: weekend.from, to: weekend.to },
   ];
@@ -75,6 +76,7 @@ export default async function sitemap() {
     .filter(Boolean);
   const seoWindows = SEO_CITIES.flatMap((city) => [
     windowPage(city, 'heute', cityIntentPath(city, 'heute'), 'hourly', 0.9),
+    windowPage(city, 'morgen', cityIntentPath(city, 'morgen'), 'hourly', 0.85),
     windowPage(city, 'kinder', cityIntentPath(city, 'kinder'), 'daily', 0.8),
     windowPage(city, 'wochenende', cityIntentPath(city, 'wochenende'), 'daily', 0.85),
     ...monthSlugs.map((slug) => windowPage(city, slug, cityMonthPath(city, slug), 'daily', 0.75)),

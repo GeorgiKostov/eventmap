@@ -234,6 +234,7 @@ export default function SeoEventPage({
           <nav aria-label="Themen" className={styles.filterNav}>
             <Link href={cityPath(city)} className={pillClass(!month && !intent)}>Alle</Link>
             <Link href={cityIntentPath(city, 'heute')} className={pillClass(intent === 'heute')}>Heute</Link>
+            <Link href={cityIntentPath(city, 'morgen')} className={pillClass(intent === 'morgen')}>Morgen</Link>
             <Link href={cityIntentPath(city, 'wochenende')} className={pillClass(intent === 'wochenende')}>Wochenende</Link>
             <Link href={cityIntentPath(city, 'kinder')} className={pillClass(intent === 'kinder')}>Für Kinder</Link>
           </nav>

@@ -13,6 +13,7 @@ import {
   resolveSeoCity,
   seoDateRangeLabel,
   todayRange,
+  tomorrowRange,
 } from '../../../../lib/seo-pages.js';
 import SeoEventPage, { collectionJsonLd } from '../../seo-page.js';
 
@@ -23,6 +24,11 @@ const INTENTS = {
     title: (city) => `Events heute in ${city} – Was ist heute los?`,
     heading: (city) => `Events heute in ${city}`,
     description: (city) => `Veranstaltungen und Familienprogramm heute in und rund um ${city}. Laufend aktualisiert von Okolo.`,
+  },
+  morgen: {
+    title: (city) => `Events morgen in ${city} – Was ist morgen los?`,
+    heading: (city) => `Events morgen in ${city}`,
+    description: (city) => `Veranstaltungen und Familienprogramm morgen in und rund um ${city}. Laufend aktualisiert von Okolo.`,
   },
   kinder: {
     title: (city) => `Kinderveranstaltungen in ${city}`,
@@ -42,6 +48,7 @@ export function generateStaticParams() {
 
 function rangeForIntent(intent) {
   if (intent === 'heute') return todayRange();
+  if (intent === 'morgen') return tomorrowRange();
   if (intent === 'wochenende') {
     return weekendWindow('Europe/Vienna');
   }
