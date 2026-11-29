@@ -19,6 +19,7 @@ import { politeFetch, robotsAllowed } from '../lib/crawl-net.js';
 import { htmlToText } from './crawl.mjs';
 import { seriesKey, excerptFor, descriptionProblem } from '../lib/editor-descriptions.js';
 import { seasonalTheme } from '../lib/seasonal-events.js';
+import { revalidateRemote } from '../lib/revalidate-remote.js';
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -136,7 +137,7 @@ async function importBatch() {
   if (!file || file.startsWith('--')) throw new Error('Usage: import <batch.json> [--dry-run]');
   const dryRun = args.includes('--dry-run');
   const batch = JSON.parse(await readFile(file, 'utf8'));
-  let written = 0; let events = 0; let skipped = 0; const rejected = []; const newSkips = [];
+  let written = 0; let events = 0; let skipped = 0; const rejected = []; const newSkips = []; const describedIds = [];
   for (const s of batch.series || []) {
     if (s.skip === true) { newSkips.push(s.key); continue; }
     if (s.description == null || s.description === '') { skipped += 1; continue; }
@@ -144,6 +145,16 @@ async function importBatch() {
     if (problem) { rejected.push(`${s.title} — ${problem}`); continue; }
     written += 1;
     if (!dryRun) events += await setEditorDescription(s.ids, s.description.trim());
+    describedIds.push(...s.ids);
+  }
+  // Event pages cache their data for 30 days; refresh the ones that just got text.
+  if (!dryRun && events > 0) {
+    try {
+      const result = await revalidateRemote(describedIds);
+      console.log(`Refreshed ${result.events} cached event pages.`);
+    } catch (error) {
+      console.warn(`Descriptions saved, but the page cache was not refreshed: ${error.message}`);
+    }
   }
   if (newSkips.length && !dryRun) {
     const skips = await loadSkips();

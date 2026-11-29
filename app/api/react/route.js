@@ -37,7 +37,8 @@ export async function POST(req) {
   if (!(await getEvent(id))) return NextResponse.json({ error: messages.bad }, { status: 404 });
 
   const count = await react(id, kind, hashIp(req), { on: body?.on !== false });
-  // Reports can flip the landing page's warning banner; interest counts may lag a day.
-  if (kind !== 'interest') invalidateEventLanding(id);
+  // Reports flip the landing page's warning banner and interest shows a count;
+  // the landing cache lives for weeks, so every reaction refreshes its event.
+  invalidateEventLanding(id);
   return NextResponse.json({ ok: true, count });
 }
