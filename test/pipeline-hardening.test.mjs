@@ -117,3 +117,16 @@ test('Linz-Termine: a removed event page does not sink the whole source', async 
     /no dated occurrences/,
   );
 });
+
+test('a cancellation only unpublishes rows of the same publisher', async () => {
+  const { cancellationMayUnpublish } = await import('../lib/cancellation.js');
+  const ours = { source_name: 'Gemeinde Finklham' };
+  // Same publisher marks its own occurrence "abgesagt": the earlier row goes.
+  assert.equal(cancellationMayUnpublish(ours, { source_name: 'Gemeinde Finklham' }), true);
+  assert.equal(cancellationMayUnpublish(ours, { source_name: ' gemeinde finklham ' }), true);
+  // Another calendar copying the facts cannot unpublish the publisher's row.
+  assert.equal(cancellationMayUnpublish({ source_name: 'Evil Kalender' }, { source_name: 'Gemeinde Finklham' }), false);
+  // Unknown provenance on either side never authorizes removal.
+  assert.equal(cancellationMayUnpublish({ source_name: null }, { source_name: 'Gemeinde Finklham' }), false);
+  assert.equal(cancellationMayUnpublish(ours, { source_name: null }), false);
+});
