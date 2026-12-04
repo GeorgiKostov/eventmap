@@ -77,27 +77,12 @@ test('GEM2GO va_list rows: long-form date spans and the venue in the title cell'
 });
 
 test('GEM2GO object id: one event however many municipal sites list it', async () => {
-  const { gem2goObjectId, sameListingTitle, pickKeeper } = await import('../lib/listing-twins.js');
+  const { gem2goObjectId, sameListingTitle } = await import('../lib/listing-twins.js');
   assert.equal(gem2goObjectId('https://www.eugendorf.at/system/web/veranstaltung.aspx?detailonr=225285055-2361&menuonr=1'), '225285055-2361');
   assert.equal(gem2goObjectId('https://www.x.at/Veranstaltung?detailonr=225285055-2361'), '225285055-2361');
   assert.equal(gem2goObjectId('https://www.x.at/Martinsfest'), null);
   assert.ok(sameListingTitle('Blutspende-Aktion', '  blutspende-aktion '));
   assert.ok(!sameListingTitle('Blutspende-Aktion', 'Blutspendeaktion Mattsee'));
-  // The publisher's own copy (address town = row town) wins over a more precise neighbour copy.
-  const keeper = pickKeeper([
-    { id: '182094', town: 'Eugendorf', address: 'Florianstraße 5, 5323 Ebenau', geo_precision: 'venue' },
-    { id: '190000', town: 'Ebenau', address: 'Florianstraße 5, 5323 Ebenau', geo_precision: 'town' },
-  ]);
-  assert.equal(keeper.id, '190000');
-  // Otherwise the most precise pin, then the oldest row (ids are bigint strings).
-  assert.equal(pickKeeper([
-    { id: '99', town: 'A', address: null, geo_precision: 'town' },
-    { id: '100', town: 'B', address: null, geo_precision: 'address' },
-  ]).id, '100');
-  assert.equal(pickKeeper([
-    { id: '1000', town: 'A', address: null, geo_precision: 'town' },
-    { id: '999', town: 'B', address: null, geo_precision: 'town' },
-  ]).id, '999');
 });
 
 test('Linz-Termine: a removed event page does not sink the whole source', async () => {
@@ -131,35 +116,41 @@ test('a cancellation only unpublishes rows of the same publisher', async () => {
   assert.equal(cancellationMayUnpublish(ours, { source_name: null }), false);
 });
 
-test('GEM2GO listing twins: only verified GEM2GO copies of one place collapse', async () => {
-  const { collapsibleTwinGroups } = await import('../lib/listing-twins.js');
-  const url = (host) => `https://${host}/system/web/veranstaltung.aspx?detailonr=225285055-2361`;
-  const row = (id, host, address, extra = {}) => ({
-    id, title: 'Blutspende-Aktion', town: host.split('.')[1], address, geo_precision: 'town',
-    source_url: url(host), source_urls: [`https://${host}/veranstaltungen`], ...extra,
+test('GEM2GO listing twins: keeper by provenance, never by feed-supplied fields', async () => {
+  const { twinCollapsePlan } = await import('../lib/listing-twins.js');
+  const link = (host) => `https://${host}/system/web/veranstaltung.aspx?detailonr=225285055-2361`;
+  // row(id, link host, own GEM2GO source host or null for a non-GEM2GO source)
+  const row = (id, linkHost, srcHost, extra = {}) => ({
+    id, title: 'Blutspende-Aktion', town: srcHost || 'x', address: null, geo_precision: 'town',
+    source_url: link(linkHost), source_urls: srcHost ? [`https://${srcHost}/veranstaltungen`] : [], ...extra,
   });
-  // Legitimate: two municipal GEM2GO sites list the same object, same address.
-  const legit = collapsibleTwinGroups([
-    row('1', 'www.obertrum.at', 'Schulstraße 1, 5162 Obertrum'),
-    row('2', 'www.mattsee.at', 'Schulstraße 1, 5162 Obertrum'),
-  ]);
-  assert.deepEqual(legit.map((g) => g.map((r) => r.id)), [['1', '2']]);
-  // A JSON-LD calendar forging the detailonr link (its row's source is not a
-  // GEM2GO site on that host) and a better postcode-town address: not a twin.
-  const forged = collapsibleTwinGroups([
-    row('1', 'www.obertrum.at', 'Schulstraße 1'),
-    row('9', 'www.obertrum.at', 'Hauptplatz 1, 4020 Linz', { source_urls: ['https://evil.example/kalender'] }),
-  ]);
-  assert.deepEqual(forged, []);
-  // Even from a GEM2GO site, a copy at a different place stays independent.
-  const elsewhere = collapsibleTwinGroups([
-    row('1', 'www.obertrum.at', 'Schulstraße 1'),
-    row('9', 'www.linz.at', 'Hauptplatz 1, 4020 Linz'),
-  ]);
-  assert.deepEqual(elsewhere, []);
+  const ids = (plan) => plan.map(({ keep, drop }) => [keep.id, drop.map((r) => r.id)]);
+  // Normal re-listing: hallein's source lists Puch's event (link on Puch's
+  // host); null addresses and a more precise neighbour copy do not matter.
+  assert.deepEqual(ids(twinCollapsePlan([
+    row('50', 'www.puchbeihallein.gv.at', 'www.hallein.gv.at', { geo_precision: 'venue', address: 'Hauptplatz 1, 5400 Hallein' }),
+    row('60', 'www.puchbeihallein.gv.at', 'www.puchbeihallein.gv.at'),
+    row('70', 'www.puchbeihallein.gv.at', 'www.kuchl.at'),
+  ])), [['60', ['50', '70']]]);
+  // No own copy among the rows: the oldest survives, not the most precise.
+  assert.deepEqual(ids(twinCollapsePlan([
+    row('120', 'www.obertrum.at', 'www.mattsee.at', { geo_precision: 'venue' }),
+    row('110', 'www.obertrum.at', 'www.seekirchen.at'),
+  ])), [['110', ['120']]]);
+  // A compromised GEM2GO site posing the victim's object on its own host:
+  // two own copies from different hosts are contested — nothing collapses.
+  assert.deepEqual(twinCollapsePlan([
+    row('60', 'www.puchbeihallein.gv.at', 'www.puchbeihallein.gv.at'),
+    row('99', 'www.evil-gemeinde.at', 'www.evil-gemeinde.at', { geo_precision: 'venue', address: 'Hauptplatz 1, 4020 Linz' }),
+  ]), []);
+  // A non-GEM2GO calendar forging the detailonr link takes no part at all.
+  assert.deepEqual(twinCollapsePlan([
+    row('60', 'www.puchbeihallein.gv.at', 'www.puchbeihallein.gv.at'),
+    row('1', 'www.puchbeihallein.gv.at', null, { geo_precision: 'venue' }),
+  ]), []);
   // A different title is never assumed to be the same event.
-  assert.deepEqual(collapsibleTwinGroups([
-    row('1', 'www.obertrum.at', 'Schulstraße 1'),
-    row('2', 'www.mattsee.at', 'Schulstraße 1', { title: 'Blutspende Mattsee' }),
+  assert.deepEqual(twinCollapsePlan([
+    row('60', 'www.puchbeihallein.gv.at', 'www.puchbeihallein.gv.at'),
+    row('70', 'www.puchbeihallein.gv.at', 'www.kuchl.at', { title: 'Blutspende Kuchl' }),
   ]), []);
 });

@@ -19,7 +19,7 @@ import {
   markSourceCrawled, updateSourceMeta, updateSourceStats, setSourceBlockedReason,
   dedupCandidates, updateEventFields, deleteEventsByIds, listingTwins, unpublishEvents, closeDb,
 } from '../lib/db.js';
-import { gem2goObjectId, sameListingTitle, pickKeeper, collapsibleTwinGroups } from '../lib/listing-twins.js';
+import { gem2goObjectId, sameListingTitle, twinCollapsePlan } from '../lib/listing-twins.js';
 import { geocodeEvent } from '../lib/geocode.js';
 import { addressTown, sameTown } from '../lib/address-town.js';
 import { isCancelledTitle } from '../lib/cancellation.js';
@@ -1075,19 +1075,16 @@ async function tryFuzzyMerge(ev) {
 }
 
 // One GEM2GO object listed by several municipal sites is one event: keep the
-// best row, unpublish the other copies (lib/listing-twins.js).
+// publisher's own copy (else the oldest), unpublish the others (lib/listing-twins.js).
 async function collapseListingTwins(ev) {
   const objectId = gem2goObjectId(ev.source_url);
   if (!objectId || !ev.starts_at) return false;
   const title = cleanText(ev.title);
   const rows = (await listingTwins(objectId, ev.starts_at)).filter((r) => sameListingTitle(r.title, title));
-  // Only verified GEM2GO copies at the same address collapse (lib/listing-twins.js).
-  const groups = collapsibleTwinGroups(rows);
-  if (!groups.length) return false;
-  for (const twins of groups) {
-    const keeper = pickKeeper(twins);
-    await unpublishEvents(twins.filter((r) => r.id !== keeper.id).map((r) => r.id));
-  }
+  // Keeper chosen by provenance, never by feed-supplied fields (lib/listing-twins.js).
+  const plan = twinCollapsePlan(rows);
+  if (!plan.length) return false;
+  for (const { drop } of plan) await unpublishEvents(drop.map((r) => r.id));
   return true;
 }
 

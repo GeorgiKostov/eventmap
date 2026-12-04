@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // One-off, idempotent: collapse upcoming GEM2GO events that several municipal
 // sites list under one object id (lib/listing-twins.js). Keeps the best row
-// (the publisher's own copy, then the most precise pin, then the oldest) among
-// verified GEM2GO copies at the same address, and
+// (the publisher's own copy by source host, else the oldest) among copies
+// from cms='gem2go' sources, and
 // sets the others to status='removed'. Nothing is deleted. The crawl applies
 // the same rule to new rows since 2026-11-14.
 //
 //   node --env-file=.env.local scripts/migrate-listing-twins.mjs [--dry-run]
 import postgres from 'postgres';
-import { gem2goObjectId, pickKeeper, collapsibleTwinGroups } from '../lib/listing-twins.js';
+import { gem2goObjectId, twinCollapsePlan } from '../lib/listing-twins.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const sql = postgres(process.env.DATABASE_URL, {
@@ -33,14 +33,13 @@ try {
   let collapsed = 0;
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    // Only verified GEM2GO copies with the same title and address collapse;
-    // anything else stays independent (lib/listing-twins.js).
-    for (const twins of collapsibleTwinGroups(group)) {
-      const keeper = pickKeeper(twins);
+    // GEM2GO sources only; keeper by provenance (own copy, else oldest);
+    // contested own copies are left alone (lib/listing-twins.js).
+    for (const { keep, drop } of twinCollapsePlan(group)) {
       collapsed++;
-      for (const r of twins) if (r.id !== keeper.id) remove.push(r.id);
+      for (const r of drop) remove.push(r.id);
       if (dryRun && collapsed <= 10) {
-        console.log(`keep ${keeper.id} ${keeper.town} | drop ${twins.filter((r) => r.id !== keeper.id).map((r) => `${r.id} ${r.town}`).join(', ')} | ${keeper.title}`);
+        console.log(`keep ${keep.id} ${keep.town} | drop ${drop.map((r) => `${r.id} ${r.town}`).join(', ')} | ${keep.title}`);
       }
     }
   }
