@@ -137,3 +137,38 @@ test('gem2goFilterForm handles the vonDatum date input (ISO) with ASP.NET contro
   assert.equal(f.dateFormat, 'iso');
   assert.equal(hasGem2goFilterForm(html), true);
 });
+
+test('walkGem2goFilter never posts to a form action off the source site', async () => {
+  const offsite = (action) => `
+<form method="post" action="${action}" id="aspnetForm">
+<input type="hidden" name="__VIEWSTATE" value="x">
+<input id="fromDate-9" name="fromDate-9" type="date" value="2026-11-12">
+</form>`;
+  const posted = [];
+  const fetchPage = async (url) => { posted.push(url); return null; };
+  for (const action of ['http://127.0.0.1:8080/admin', 'https://evil.example/collect', '//10.0.0.1/x']) {
+    await walkGem2goFilter(offsite(action), {
+      pageUrl: 'https://www.steyr.at/veranstaltungen', today: '2026-11-12', fetchPage, parse,
+    });
+  }
+  assert.deepEqual(posted, []);
+  // Same site (relative, or www/https variant of the source host) still walks.
+  await walkGem2goFilter(offsite('https://steyr.at/system/web/veranstaltung.aspx'), {
+    pageUrl: 'http://www.steyr.at/veranstaltungen', today: '2026-11-12', fetchPage, parse,
+  });
+  assert.deepEqual(posted, ['https://steyr.at/system/web/veranstaltung.aspx']);
+});
+
+test('a refreshed page cannot move the form action off the source site', async () => {
+  const posted = [];
+  const fetchPage = async (url, body) => {
+    posted.push(url);
+    const from = body.get('fromDate-9');
+    return page('s', [addDays(from, 1)]).replace('action="/system/web/veranstaltung.aspx?menuonr=1&amp;sprache=1"', 'action="http://169.254.169.254/latest"');
+  };
+  await walkGem2goFilter(page('s0', []), {
+    pageUrl: 'https://www.steyr.at/veranstaltungen', today: '2026-11-12', fetchPage, parse,
+  });
+  assert.ok(posted.length > 1);
+  assert.ok(posted.every((u) => u.startsWith('https://www.steyr.at/')), posted.join(' '));
+});
