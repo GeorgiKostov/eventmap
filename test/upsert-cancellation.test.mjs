@@ -175,11 +175,13 @@ test('an equal- or lower-tier live copy never revives a cancellation (hard rule 
 });
 
 test('moderation and other removals are never revived; the same publisher does not self-restore', async () => {
+  // A higher-tier source (curated, tier 2) would restore a cancellation, so
+  // these prove the removed_reason guard itself, not only the tier check.
   seed({ ...owner, status: 'removed', removed_reason: 'moderation' });
-  await upsertEvent({ ...base, ...evil });
+  await upsertEvent({ ...base, ...curated });
   assert.equal(table[0].status, 'removed');
   table[0].removed_reason = null; // dedup / non-event / legacy removal
-  await upsertEvent({ ...base, ...evil });
+  await upsertEvent({ ...base, ...curated });
   assert.equal(table[0].status, 'removed');
   // The owner cancelled its own event; its own stale live copy does not undo that.
   table[0].removed_reason = 'cancelled';

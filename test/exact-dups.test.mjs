@@ -101,3 +101,14 @@ test('two precise pins more than 1.5 km apart are different places, even in one 
     row('11', 'Pub Two', 'Linz', 48.2600, 14.3300, { geo_precision: 'venue' }),
   ]), ['11']);
 });
+
+test('unattributed rows (no source_name) are treated as different publishers', () => {
+  const rows = [
+    row('40', null, 'Linz', 48.3069, 14.2858),
+    row('41', null, 'Linz', 48.3069, 14.2858),
+  ];
+  const clusters = exactDupClusters(rows);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].crossSource, true);
+  assert.deepEqual(exactDupDrops(rows, { crossPublisher: false }), []); // dropped only with the cross-publisher opt-in
+});
