@@ -7,6 +7,12 @@ import { upsertEvent, contentHash, setSqlForTests } from '../lib/db.js';
 // Minimal tagged-template fake: understands exactly the statements upsertEvent
 // issues, against an in-memory events table.
 let table; let nextId; let writes;
+// Registered sources (operator data): name → url.
+const SOURCES = [
+  { name: 'Gemeinde Finklham', url: 'https://www.finklham.at/veranstaltungen' },
+  { name: 'Evil Kalender', url: 'https://evil.example/kalender' },
+  { name: 'Linz-Termine', url: 'https://www.linztermine.at/' },
+];
 class Q {
   constructor(strings, values) { this.strings = strings; this.values = values; }
   render(offset = 0) {
@@ -39,6 +45,9 @@ const lit = (text, col) => {
   return m[2] ? null : m[1];
 };
 function run({ text, vals }) {
+  if (/^SELECT name, min\(url\) AS url FROM sources WHERE name = ANY/.test(text)) {
+    return SOURCES.filter((r) => vals[0].includes(r.name));
+  }
   if (/^SELECT .* FROM events WHERE content_hash=\$1 AND status='published'$/.test(text)) {
     return table.filter((r) => r.content_hash === vals[0] && r.status === 'published');
   }
@@ -119,21 +128,50 @@ test("a marked title unpublishes only the same publisher's unmarked row", async 
   assert.ok(marked.length >= 1 && marked.every((r) => r.status === 'removed'));
 });
 
-test('two-entry squat: a live copy then its own cancellation does not keep the real row removed', async () => {
-  // The calendar posts a live copy of the victim's occurrence, then cancels it.
+const curated = { source_name: 'Linz-Termine', source_url: 'https://www.linztermine.at/e/1' };
+
+test('two-entry squat: a higher-tier publisher restores the row a lower-tier calendar cancelled', async () => {
+  // A tier-1 calendar posts a live copy of the occurrence, then cancels it.
   await upsertEvent({ ...base, ...evil });
   await upsertEvent({ ...base, ...evil, cancelled: true });
   assert.equal(table.length, 1);
   assert.equal(table[0].status, 'removed');
   assert.equal(table[0].removed_reason, 'cancelled');
-  // The real publisher's crawl restores it and takes ownership…
-  const res = await upsertEvent(owner);
+  // A curated (tier-2) source lists it live: restored, ownership moves…
+  const res = await upsertEvent({ ...base, ...curated });
   assert.equal(res.restored, true);
   assert.equal(table[0].status, 'published');
-  assert.equal(table[0].source_name, 'Gemeinde Finklham');
+  assert.equal(table[0].source_name, 'Linz-Termine');
   // …so the calendar's next cancellation is a cross-source claim and ignored.
   await upsertEvent({ ...base, ...evil, cancelled: true });
   assert.equal(table[0].status, 'published');
+});
+
+test('an unvetted squatter (tier 0) is undone by an official crawl source (tier 1)', async () => {
+  await upsertEvent({ ...base, ...evil, src_kind: 'user_manual' });
+  await upsertEvent({ ...base, ...evil, src_kind: 'user_manual', cancelled: true });
+  assert.equal(table[0].status, 'removed');
+  await upsertEvent(owner);
+  assert.equal(table[0].status, 'published');
+});
+
+test('an equal- or lower-tier live copy never revives a cancellation (hard rule 5)', async () => {
+  // The curated owner cancels; a tier-1 copy still listing it live does not revive it.
+  seed({ ...base, ...curated });
+  await upsertEvent({ ...base, ...curated, cancelled: true });
+  assert.equal(table[0].status, 'removed');
+  await upsertEvent(owner);
+  assert.equal(table[0].status, 'removed');
+  assert.equal(table[0].source_name, 'Linz-Termine');
+  // Same tier: the municipality cancels, another tier-1 calendar lags behind.
+  table = []; seed(owner);
+  await upsertEvent({ ...owner, cancelled: true });
+  await upsertEvent({ ...base, ...evil });
+  assert.equal(table[0].status, 'removed');
+  // Feed data cannot raise a tier: a curated-looking event URL from a
+  // tier-1 registered source changes nothing.
+  await upsertEvent({ ...base, source_name: 'Evil Kalender', source_url: 'https://www.linztermine.at/fake' });
+  assert.equal(table[0].status, 'removed');
 });
 
 test('moderation and other removals are never revived; the same publisher does not self-restore', async () => {

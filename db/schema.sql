@@ -79,8 +79,8 @@ create table if not exists events (
   opening_hours jsonb,             -- places only: {mon:[["09:00","18:00"]],...} | {"always":true} | null = unknown
   seasonal      text,              -- places only: free-text note, e.g. "Mai–September"
   status        text not null default 'published',
-  removed_reason text,              -- why status='removed': 'cancelled' (upsertEvent; a live upsert from another
-                                    -- publisher may restore it) | 'moderation' (never revived) | null. scripts/migrate-removed-reason.mjs
+  removed_reason text,              -- why status='removed': 'cancelled' (upsertEvent; a live upsert from a
+                                    -- higher-trust-tier publisher may restore it) | 'moderation' (never revived) | null. scripts/migrate-removed-reason.mjs
   src_kind      text not null default 'crawl',
   source_name   text,
   source_url    text,

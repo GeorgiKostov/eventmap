@@ -1,9 +1,9 @@
 // Idempotent: events.removed_reason — why a row is status='removed'
 // ('cancelled' | 'moderation' | null). upsertEvent (lib/db.js) sets
 // 'cancelled' when a publisher's cancellation removes its row, and a later
-// live upsert from a DIFFERENT publisher restores only such rows; a calendar
-// could otherwise post a live copy of someone else's occurrence, cancel it,
-// and keep the real publisher's row removed for good. setEventStatus sets
+// live upsert from a DIFFERENT publisher of strictly higher trust tier
+// restores only such rows; a calendar could otherwise post a live copy of
+// someone else's occurrence, cancel it, and keep the real row removed. setEventStatus sets
 // 'moderation', which is never revived. Existing removed rows keep null, so
 // nothing already removed becomes revivable by this migration.
 // Must run BEFORE deploying code that reads the column.
