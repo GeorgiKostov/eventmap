@@ -120,3 +120,42 @@ test('responses behave like fetch: status, headers, gzip-decoded text', async (t
   assert.match(res.headers.get('content-type'), /html/);
   assert.equal(await res.text(), '<p>Grüß Gott</p>');
 });
+
+test('compressed 304, 204 and HEAD responses never touch zlib (no unhandled error)', async (t) => {
+  const s = await serve((req, res) => {
+    if (req.url === '/304') { res.writeHead(304, { 'Content-Encoding': 'gzip', ETag: '"x"' }); return res.end(); }
+    if (req.url === '/204') { res.writeHead(204, { 'Content-Encoding': 'br' }); return res.end(); }
+    res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Type': 'text/html' });
+    res.end(req.method === 'HEAD' ? undefined : zlib.gzipSync('x'));
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  const unhandled = [];
+  const onErr = (e) => unhandled.push(e);
+  process.on('uncaughtException', onErr);
+  t.after(() => { s.close(); setNetworkPolicyForTests(); process.off('uncaughtException', onErr); });
+  const notModified = await politeFetch(`http://127.0.0.1:${s.port}/304`, { headers: { 'If-None-Match': '"x"' } });
+  assert.equal(notModified.status, 304);
+  assert.equal(await notModified.text(), '');
+  const noContent = await politeFetch(`http://127.0.0.1:${s.port}/204`);
+  assert.equal(noContent.status, 204);
+  const head = await politeFetch(`http://127.0.0.1:${s.port}/page`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  await new Promise((r) => setTimeout(r, 50)); // let any orphaned zlib error surface
+  assert.deepEqual(unhandled.map(String), []);
+});
+
+test('a corrupt gzip body rejects the body read instead of crashing', async (t) => {
+  const s = await serve((_req, res) => {
+    res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Type': 'text/html' });
+    res.end(Buffer.from('definitely not gzip'));
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  const unhandled = [];
+  const onErr = (e) => unhandled.push(e);
+  process.on('uncaughtException', onErr);
+  t.after(() => { s.close(); setNetworkPolicyForTests(); process.off('uncaughtException', onErr); });
+  const res = await politeFetch(`http://127.0.0.1:${s.port}/bad`);
+  await assert.rejects(() => res.text());
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(unhandled.map(String), []);
+});
