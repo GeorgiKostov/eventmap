@@ -1,7 +1,7 @@
 // Unpublish exact duplicate occurrences among UPCOMING published events: same
 // normalised title, same starts_at, and the same place (lib/exact-dups.js:
-// same town or a district spelling of it; pins only for one publisher, and
-// never a town-centroid pin).
+// same town or a district spelling of it on whole tokens; pins only for one
+// publisher and never a town-centroid pin; precise pins > 1.5 km apart never).
 // The 2026-11-16 audit found ~480 (FRida & freD twice per slot, Alpenverein
 // Linz rows under both Linz and Linz-Urfahr, Enns exhibitions twice a day).
 // merge-dups.mjs is the fuzzy O(n²) pass; this is the cheap exact one.
@@ -25,10 +25,11 @@ const show = process.argv.includes('--show'); // also print single-publisher clu
 let shown = 0;
 const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 2 });
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date());
-const line = (x, keep) => `${x === keep ? 'KEEP' : 'drop'} #${x.id} ${x.title.slice(0, 45)} | ${x.starts_at} | ${x.town} | ${x.geo_precision} | ${x.source_name} (tier ${trustTier(x)})`;
+const line = (x, keep) => `${x === keep ? 'KEEP' : 'drop'} #${x.id} ${x.title.slice(0, 45)} | ${x.starts_at} | ${x.town} | `
+  + `${x.venue || '-'} | ${x.address || '-'} | ${x.geo_precision} ${x.lat ?? '-'},${x.lng ?? '-'} | ${x.source_name} (tier ${trustTier(x)})`;
 try {
   // source_reg_url: the operator-registered URL of the row's source, for trust.
-  const rows = await sql`SELECT e.id, e.title, e.starts_at, e.town, e.lat, e.lng, e.geo_precision, e.description,
+  const rows = await sql`SELECT e.id, e.title, e.starts_at, e.town, e.venue, e.address, e.lat, e.lng, e.geo_precision, e.description,
       e.categories, e.source_name, e.src_kind,
       (SELECT min(s.url) FROM sources s WHERE s.name = e.source_name) AS source_reg_url
     FROM events e WHERE e.status='published' AND e.kind='event' AND coalesce(e.ends_at, e.starts_at) >= ${today}

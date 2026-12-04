@@ -68,3 +68,36 @@ test('cross-publisher drops can be excluded (script default without --cross-publ
   assert.deepEqual(exactDupDrops(rows).sort(), ['200', '301']);
   assert.deepEqual(exactDupDrops(rows, { crossPublisher: false }), ['301']);
 });
+
+test('towns match on whole tokens only, never on empty towns', () => {
+  // "Steyregg".startsWith("Steyr") — 27 km apart, different municipalities.
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', 'Steyr', 48.04, 14.42),
+    row('11', 'Pub One', 'Steyregg', 48.29, 14.37),
+  ]), []);
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', 'Wien', 48.21, 16.37),
+    row('11', 'Pub Two', 'Wiener Neustadt', 47.81, 16.24),
+  ]), []);
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', null, null, null),
+    row('11', 'Pub Two', null, null, null),
+  ]), []);
+  // District spelling still matches.
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', 'Linz', 48.3069, 14.2858),
+    row('11', 'Pub One', 'Linz-Urfahr', 48.3190, 14.2840),
+  ]), ['11']);
+});
+
+test('two precise pins more than 1.5 km apart are different places, even in one town', () => {
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', 'Linz', 48.3069, 14.2858, { geo_precision: 'venue' }),
+    row('11', 'Pub Two', 'Linz', 48.2600, 14.3300, { geo_precision: 'address' }),
+  ]), []);
+  // A town-centroid pin carries no location, so it does not veto a same-town match.
+  assert.deepEqual(exactDupDrops([
+    row('10', 'Pub One', 'Linz', 48.3069, 14.2858),
+    row('11', 'Pub Two', 'Linz', 48.2600, 14.3300, { geo_precision: 'venue' }),
+  ]), ['11']);
+});
