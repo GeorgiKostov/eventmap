@@ -1161,6 +1161,7 @@ async function crawlNaturfreundeSource(src, { force } = {}) {
       // per-item in parseNaturfreundeItem) — skip geocoding entirely, mirroring
       // how scripts/seed.mjs honors mined lat/lng.
       const res = await upsertEvent({ ...ev, lat: raw.lat, lng: raw.lng, geo_precision: 'venue' });
+      if (res.protected) continue; // not written (e.g. a cancellation for another publisher's row)
       ok++;
       // Fuzzy cross-source dedup is a FALLBACK for when the exact content_hash/
       // legacy match above already missed (res.updated === false means a brand

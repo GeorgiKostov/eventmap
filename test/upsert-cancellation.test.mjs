@@ -1,0 +1,111 @@
+// upsertEvent cancellation authorization against a fake sql client (no DB).
+// Run: node --test test/upsert-cancellation.test.mjs
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { upsertEvent, contentHash, setSqlForTests } from '../lib/db.js';
+
+// Minimal tagged-template fake: understands exactly the statements upsertEvent
+// issues, against an in-memory events table.
+let table; let nextId; let writes;
+class Q {
+  constructor(strings, values) { this.strings = strings; this.values = values; }
+  render(offset = 0) {
+    let text = ''; const vals = [];
+    this.strings.forEach((s, i) => {
+      text += s;
+      if (i >= this.values.length) return;
+      const v = this.values[i];
+      if (v instanceof Q) {
+        const r = v.render(offset + vals.length);
+        text += r.text; vals.push(...r.vals);
+      } else {
+        vals.push(v); text += `$${offset + vals.length}`;
+      }
+    });
+    return { text: text.replace(/\s+/g, ' ').trim(), vals };
+  }
+  then(resolve, reject) { try { resolve(run(this.render())); } catch (e) { reject(e); } }
+}
+const fake = (strings, ...values) => new Q(strings, values);
+fake.json = (v) => v;
+const val = (text, vals, col) => {
+  const m = new RegExp(`\\b${col}=\\$(\\d+)`).exec(text);
+  return m ? vals[Number(m[1]) - 1] : undefined;
+};
+function run({ text, vals }) {
+  if (/^SELECT .* FROM events WHERE content_hash=\$1 AND status='published'$/.test(text)) {
+    return table.filter((r) => r.content_hash === vals[0] && r.status === 'published');
+  }
+  if (/^SELECT .* FROM events WHERE content_hash=\$1$/.test(text)) return table.filter((r) => r.content_hash === vals[0]);
+  if (/^UPDATE events SET status='removed', updated_at=now\(\) WHERE id = ANY/.test(text)) {
+    writes.push('unpublish');
+    const ids = vals[0].map(String);
+    for (const r of table) if (ids.includes(String(r.id)) && r.status === 'published') r.status = 'removed';
+    return [];
+  }
+  if (/^UPDATE events SET title=/.test(text)) {
+    writes.push('update');
+    const r = table.find((x) => String(x.id) === String(vals.at(-1)));
+    for (const col of ['title', 'source_url', 'ends_at', 'content_hash']) r[col] = val(text, vals, col);
+    if (/status='removed'/.test(text)) r.status = 'removed';
+    return [];
+  }
+  if (/^INSERT INTO events/.test(text)) {
+    writes.push('insert');
+    const cols = /INSERT INTO events \(([^)]*)\)/.exec(text)[1].split(',').map((c) => c.trim());
+    const r = { id: String(nextId++) };
+    cols.forEach((c, i) => { r[c] = vals[i]; });
+    table.push(r);
+    return [{ id: r.id }];
+  }
+  throw new Error(`fake sql: unexpected statement: ${text}`);
+}
+
+const base = {
+  title: 'Adventmarkt', starts_at: '2026-12-12T14:00', town: 'Finklham', venue: 'Dorfplatz',
+  lat: 48.2, lng: 13.9, geo_precision: 'venue', categories: [],
+};
+const owner = { ...base, source_name: 'Gemeinde Finklham', source_url: 'https://www.finklham.at/adventmarkt' };
+const evil = { source_name: 'Evil Kalender', source_url: 'https://evil.example/x' };
+const seed = (ev) => table.push({
+  id: String(nextId++), status: 'published', ...ev, content_hash: contentHash({ ...ev, kind: 'event' }),
+});
+
+beforeEach(() => { table = []; nextId = 100; writes = []; setSqlForTests(fake); });
+
+test("another calendar's flag-only cancellation leaves the owner's row untouched", async () => {
+  seed(owner);
+  const res = await upsertEvent({ ...base, ...evil, cancelled: true });
+  assert.equal(res.protected, true);
+  assert.deepEqual(writes, []);
+  assert.equal(table[0].status, 'published');
+  assert.equal(table[0].source_url, owner.source_url);
+});
+
+test("the owner's own cancellation still unpublishes its row", async () => {
+  seed(owner);
+  await upsertEvent({ ...owner, cancelled: true });
+  assert.equal(table[0].status, 'removed');
+});
+
+test('a flag-only cancellation with no live row is not stored (no hash squatting)', async () => {
+  const res = await upsertEvent({ ...base, ...evil, cancelled: true });
+  assert.equal(res.protected, true);
+  assert.deepEqual(writes, []);
+  // The real publisher's event, crawled later, is inserted and published.
+  await upsertEvent(owner);
+  assert.equal(table.length, 1);
+  assert.equal(table[0].status, 'published');
+  assert.equal(table[0].source_name, 'Gemeinde Finklham');
+});
+
+test("a marked title unpublishes only the same publisher's unmarked row", async () => {
+  seed(owner);
+  await upsertEvent({ ...base, ...evil, title: 'abgesagt: Adventmarkt' });
+  assert.equal(table.find((r) => r.title === 'Adventmarkt').status, 'published');
+  await upsertEvent({ ...owner, title: 'abgesagt: Adventmarkt' });
+  assert.equal(table.find((r) => r.title === 'Adventmarkt').status, 'removed');
+  // Marked rows hash differently from the live one, so they are kept (removed).
+  const marked = table.filter((r) => r.title === 'abgesagt: Adventmarkt');
+  assert.ok(marked.length >= 1 && marked.every((r) => r.status === 'removed'));
+});
