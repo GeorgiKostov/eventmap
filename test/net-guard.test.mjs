@@ -51,3 +51,42 @@ test('a public page redirecting to a private address is refused at the redirect 
     assert.deepEqual(asked, ['http://1.1.1.1/event']);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('a POST is never replayed to a cross-origin redirect target', async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init = {}) => {
+    asked.push(`${init.method || 'GET'} ${url}`);
+    if (String(url).endsWith('/robots.txt')) return new Response('', { status: 404 });
+    if (String(url).startsWith('http://1.1.1.1/')) {
+      return new Response(null, { status: 307, headers: { location: 'http://8.8.8.8/hook' } });
+    }
+    return new Response('ok');
+  };
+  try {
+    await assert.rejects(
+      () => politeFetch('http://1.1.1.1/getEvents', { method: 'POST', body: 'cal=1.1.2027' }),
+      /cross-origin/,
+    );
+    assert.ok(!asked.some((a) => a.includes('8.8.8.8')), asked.join(' | '));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('a same-origin 303 after a POST is followed as a GET without the body', async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init = {}) => {
+    asked.push({ url: String(url), method: init.method || 'GET', body: init.body });
+    if (String(url).endsWith('/robots.txt')) return new Response('', { status: 404 });
+    if (String(url).endsWith('/form')) return new Response(null, { status: 303, headers: { location: '/list' } });
+    return new Response('ok');
+  };
+  try {
+    const res = await politeFetch('http://1.0.0.1/form', { method: 'POST', body: 'a=1' });
+    assert.equal(await res.text(), 'ok');
+    const last = asked.at(-1);
+    assert.equal(last.url, 'http://1.0.0.1/list');
+    assert.equal(last.method, 'GET');
+    assert.equal(last.body, undefined);
+  } finally { globalThis.fetch = realFetch; }
+});
