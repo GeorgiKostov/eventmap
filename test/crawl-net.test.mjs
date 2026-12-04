@@ -5,7 +5,7 @@ import http from 'node:http';
 import {
   parseRobots, matchingRobotsGroup, isDisallowed, aiBotGroup, politeFetch, robotsAllowed,
 } from '../lib/crawl-net.js';
-import { allowPrivateNetworkForTests } from '../lib/net-guard.js';
+import { setNetworkPolicyForTests } from '../lib/net-guard.js';
 
 const groupFor = (txt) => matchingRobotsGroup(parseRobots(txt));
 // Historical classifier retained for audit evidence. Named third-party crawler
@@ -61,8 +61,8 @@ test('robots matching includes query strings', () => {
 });
 
 test('a redirect target gets its own robots authorization check', async (t) => {
-  allowPrivateNetworkForTests(true); // fixture servers live on 127.0.0.1
-  t.after(() => allowPrivateNetworkForTests(false));
+  setNetworkPolicyForTests({ isAllowed: () => true }); // fixture servers live on 127.0.0.1
+  t.after(() => setNetworkPolicyForTests());
   const blocked = http.createServer((req, res) => {
     if (req.url === '/robots.txt') return res.end('User-agent: *\nDisallow: /blocked');
     res.end('should never be fetched');

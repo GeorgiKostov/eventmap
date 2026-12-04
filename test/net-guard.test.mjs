@@ -2,91 +2,121 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { isPublicAddress, assertPublicUrl, allowPrivateNetworkForTests } from '../lib/net-guard.js';
+import zlib from 'node:zlib';
+import { isPublicAddress, setNetworkPolicyForTests } from '../lib/net-guard.js';
 import { politeFetch } from '../lib/crawl-net.js';
 
-test('isPublicAddress rejects loopback, private, link-local, ULA, metadata and mapped forms', () => {
+// Fixture servers bind 127.0.0.1; tests treat exactly that address as the
+// "public" one and everything else (127.0.0.2, 10/8, ...) as private.
+const FIXTURE_OK = (ip) => ip === '127.0.0.1';
+
+async function serve(handler) {
+  const hits = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => { hits.push({ method: req.method, url: req.url, body }); handler(req, res, body); });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { hits, port: server.address().port, close: () => server.close() };
+}
+
+test('isPublicAddress rejects loopback, private, link-local, ULA, metadata and IPv4-in-IPv6 forms', () => {
   for (const ip of [
     '127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0',
-    '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '64:ff9b::a9fe:a9fe', '2002:c0a8:0101::1',
+    '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:1.1.1.1',
+    '::ffff:0:7f00:1', '::ffff:0:127.0.0.1', '::7f00:1', '::127.0.0.1', '64:ff9b::1', '64:ff9b::a9fe:a9fe',
+    '64:ff9b:1::1', '2001:0:4136:e378::1', '2002:7f00::1', '2002:a00::1', '2002:c0a8::1', '2002::',
   ]) assert.equal(isPublicAddress(ip), false, ip);
-  for (const ip of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '::ffff:1.1.1.1']) {
+  for (const ip of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '2a00:1450:4001::200e']) {
     assert.equal(isPublicAddress(ip), true, ip);
   }
 });
 
-test('assertPublicUrl checks every resolved address and the scheme', async () => {
-  const lookup = async (host) => (host === 'evil.example'
-    ? [{ address: '93.184.216.34' }, { address: '10.0.0.5' }]
-    : [{ address: '93.184.216.34' }]);
-  await assert.rejects(() => assertPublicUrl('http://evil.example/x', { lookup }), /non-public/);
-  await assert.rejects(() => assertPublicUrl('file:///etc/passwd', { lookup }), /non-http/);
-  await assertPublicUrl('https://good.example/x', { lookup });
+test('politeFetch refuses loopback, mapped and metadata literals without connecting', async (t) => {
+  setNetworkPolicyForTests();
+  const s = await serve((_req, res) => res.end('internal'));
+  t.after(s.close);
+  await assert.rejects(() => politeFetch(`http://127.0.0.1:${s.port}/admin`), /non-public/);
+  await assert.rejects(() => politeFetch(`http://[::ffff:127.0.0.1]:${s.port}/admin`), /non-public/);
+  await assert.rejects(() => politeFetch('http://169.254.169.254/latest/meta-data/'), /non-public/);
+  await assert.rejects(() => politeFetch('file:///etc/passwd'), /non-http/);
+  assert.equal(s.hits.length, 0);
 });
 
-test('politeFetch refuses loopback and private destinations (event URLs, robots, redirects)', async () => {
-  let hits = 0;
-  const server = http.createServer((_req, res) => { hits += 1; res.end('internal'); });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const port = server.address().port;
-    await assert.rejects(() => politeFetch(`http://127.0.0.1:${port}/admin`), /non-public/);
-    await assert.rejects(() => politeFetch(`http://[::ffff:127.0.0.1]:${port}/admin`), /non-public/);
-    await assert.rejects(() => politeFetch('http://169.254.169.254/latest/meta-data/'), /non-public/);
-    assert.equal(hits, 0);
-  } finally { server.close(); }
+test('DNS rebinding: the address validated is the address connected, per connection', async (t) => {
+  const s = await serve((_req, res) => res.end('page'));
+  let calls = 0;
+  // First answer is the allowed fixture address, the next a private one.
+  setNetworkPolicyForTests({
+    isAllowed: FIXTURE_OK,
+    resolve: (host, _opts, cb) => {
+      calls += 1;
+      cb(null, [{ address: calls === 1 ? '127.0.0.1' : '127.0.0.2', family: 4 }]);
+    },
+  });
+  t.after(() => { s.close(); setNetworkPolicyForTests(); });
+  const first = await politeFetch(`http://rebind.test:${s.port}/a`);
+  assert.equal(await first.text(), 'page');
+  assert.equal(calls, 1); // no separate pre-check resolution that could differ
+  await assert.rejects(() => politeFetch(`http://rebind.test:${s.port}/b`), /non-public/);
+  assert.equal(calls, 2);
+  assert.deepEqual(s.hits.map((h) => h.url), ['/a']);
 });
 
-test('a public page redirecting to a private address is refused at the redirect hop', async () => {
-  const realFetch = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (url) => {
-    asked.push(String(url));
-    return new Response(null, { status: 302, headers: { location: 'http://10.0.0.7/secret' } });
-  };
-  try {
-    allowPrivateNetworkForTests(false);
-    // 1.1.1.1 is a public literal: no DNS needed, so the test stays offline.
-    await assert.rejects(() => politeFetch('http://1.1.1.1/event', { robotsRequest: true }), /non-public/);
-    assert.deepEqual(asked, ['http://1.1.1.1/event']);
-  } finally { globalThis.fetch = realFetch; }
+test('a redirect to a private address is refused (robots and page hops alike)', async (t) => {
+  const s = await serve((req, res) => {
+    if (req.url === '/robots.txt') return res.end('User-agent: *\nAllow: /');
+    res.writeHead(302, { Location: 'http://10.0.0.7/secret' }); res.end();
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  t.after(() => { s.close(); setNetworkPolicyForTests(); });
+  await assert.rejects(() => politeFetch(`http://127.0.0.1:${s.port}/event`, { robotsRequest: true }), /non-public/);
+  // Production path: the redirect target's robots.txt fetch is itself refused,
+  // so the hop fails closed before any connection to 10.0.0.7.
+  await assert.rejects(() => politeFetch(`http://127.0.0.1:${s.port}/event`));
 });
 
-test('a POST is never replayed to a cross-origin redirect target', async () => {
-  const realFetch = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (url, init = {}) => {
-    asked.push(`${init.method || 'GET'} ${url}`);
-    if (String(url).endsWith('/robots.txt')) return new Response('', { status: 404 });
-    if (String(url).startsWith('http://1.1.1.1/')) {
-      return new Response(null, { status: 307, headers: { location: 'http://8.8.8.8/hook' } });
-    }
-    return new Response('ok');
-  };
-  try {
-    await assert.rejects(
-      () => politeFetch('http://1.1.1.1/getEvents', { method: 'POST', body: 'cal=1.1.2027' }),
-      /cross-origin/,
-    );
-    assert.ok(!asked.some((a) => a.includes('8.8.8.8')), asked.join(' | '));
-  } finally { globalThis.fetch = realFetch; }
+test('a POST is never replayed to a cross-origin redirect target', async (t) => {
+  const other = await serve((_req, res) => res.end('hook'));
+  const s = await serve((req, res) => {
+    if (req.url === '/robots.txt') { res.statusCode = 404; return res.end(); }
+    res.writeHead(307, { Location: `http://127.0.0.1:${other.port}/hook` }); res.end();
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  t.after(() => { s.close(); other.close(); setNetworkPolicyForTests(); });
+  await assert.rejects(
+    () => politeFetch(`http://127.0.0.1:${s.port}/getEvents`, { method: 'POST', body: 'cal=1.1.2027' }),
+    /cross-origin/,
+  );
+  assert.equal(other.hits.length, 0);
 });
 
-test('a same-origin 303 after a POST is followed as a GET without the body', async () => {
-  const realFetch = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (url, init = {}) => {
-    asked.push({ url: String(url), method: init.method || 'GET', body: init.body });
-    if (String(url).endsWith('/robots.txt')) return new Response('', { status: 404 });
-    if (String(url).endsWith('/form')) return new Response(null, { status: 303, headers: { location: '/list' } });
-    return new Response('ok');
-  };
-  try {
-    const res = await politeFetch('http://1.0.0.1/form', { method: 'POST', body: 'a=1' });
-    assert.equal(await res.text(), 'ok');
-    const last = asked.at(-1);
-    assert.equal(last.url, 'http://1.0.0.1/list');
-    assert.equal(last.method, 'GET');
-    assert.equal(last.body, undefined);
-  } finally { globalThis.fetch = realFetch; }
+test('a same-origin 303 after a POST is followed as a GET without the body', async (t) => {
+  const s = await serve((req, res) => {
+    if (req.url === '/robots.txt') { res.statusCode = 404; return res.end(); }
+    if (req.url === '/form') { res.writeHead(303, { Location: '/list' }); return res.end(); }
+    res.end('ok');
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  t.after(() => { s.close(); setNetworkPolicyForTests(); });
+  const res = await politeFetch(`http://127.0.0.1:${s.port}/form`, {
+    method: 'POST', body: new URLSearchParams({ a: '1' }),
+  });
+  assert.equal(await res.text(), 'ok');
+  assert.deepEqual(s.hits.find((h) => h.url === '/form'), { method: 'POST', url: '/form', body: 'a=1' });
+  assert.deepEqual(s.hits.at(-1), { method: 'GET', url: '/list', body: '' });
+});
+
+test('responses behave like fetch: status, headers, gzip-decoded text', async (t) => {
+  const s = await serve((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' });
+    res.end(zlib.gzipSync('<p>Grüß Gott</p>'));
+  });
+  setNetworkPolicyForTests({ isAllowed: FIXTURE_OK });
+  t.after(() => { s.close(); setNetworkPolicyForTests(); });
+  const res = await politeFetch(`http://127.0.0.1:${s.port}/`);
+  assert.equal(res.ok, true);
+  assert.match(res.headers.get('content-type'), /html/);
+  assert.equal(await res.text(), '<p>Grüß Gott</p>');
 });
