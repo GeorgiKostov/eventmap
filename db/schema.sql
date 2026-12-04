@@ -79,6 +79,8 @@ create table if not exists events (
   opening_hours jsonb,             -- places only: {mon:[["09:00","18:00"]],...} | {"always":true} | null = unknown
   seasonal      text,              -- places only: free-text note, e.g. "Mai–September"
   status        text not null default 'published',
+  removed_reason text,              -- why status='removed': 'cancelled' (upsertEvent; a live upsert from another
+                                    -- publisher may restore it) | 'moderation' (never revived) | null. scripts/migrate-removed-reason.mjs
   src_kind      text not null default 'crawl',
   source_name   text,
   source_url    text,
@@ -117,6 +119,7 @@ set search_path = pg_catalog, extensions
 as $function$
   select lower(extensions.unaccent(coalesce(input, '')))
 $function$;
+alter table events add column if not exists removed_reason text;
 alter table events add column if not exists geom extensions.geometry(Point,4326)
   generated always as (extensions.st_setsrid(extensions.st_makepoint(lng,lat),4326)) stored;
 create index if not exists events_geom_idx on events using gist (geom);

@@ -32,22 +32,31 @@ const val = (text, vals, col) => {
   const m = new RegExp(`\\b${col}=\\$(\\d+)`).exec(text);
   return m ? vals[Number(m[1]) - 1] : undefined;
 };
+// Literal assignment in the statement text: col='x' → 'x', col=NULL → null.
+const lit = (text, col) => {
+  const m = new RegExp(`\\b${col}=(?:'([^']*)'|(NULL))`).exec(text);
+  if (!m) return undefined;
+  return m[2] ? null : m[1];
+};
 function run({ text, vals }) {
   if (/^SELECT .* FROM events WHERE content_hash=\$1 AND status='published'$/.test(text)) {
     return table.filter((r) => r.content_hash === vals[0] && r.status === 'published');
   }
   if (/^SELECT .* FROM events WHERE content_hash=\$1$/.test(text)) return table.filter((r) => r.content_hash === vals[0]);
-  if (/^UPDATE events SET status='removed', updated_at=now\(\) WHERE id = ANY/.test(text)) {
+  if (/^UPDATE events SET status='removed',.* WHERE id = ANY/.test(text)) {
     writes.push('unpublish');
     const ids = vals[0].map(String);
-    for (const r of table) if (ids.includes(String(r.id)) && r.status === 'published') r.status = 'removed';
+    for (const r of table) {
+      if (ids.includes(String(r.id)) && r.status === 'published') { r.status = 'removed'; r.removed_reason = lit(text, 'removed_reason'); }
+    }
     return [];
   }
   if (/^UPDATE events SET title=/.test(text)) {
     writes.push('update');
     const r = table.find((x) => String(x.id) === String(vals.at(-1)));
     for (const col of ['title', 'source_url', 'ends_at', 'content_hash']) r[col] = val(text, vals, col);
-    if (/status='removed'/.test(text)) r.status = 'removed';
+    for (const col of ['status', 'removed_reason']) if (lit(text, col) !== undefined) r[col] = lit(text, col);
+    for (const col of ['source_name', 'src_kind']) if (val(text, vals, col) !== undefined) r[col] = val(text, vals, col);
     return [];
   }
   if (/^INSERT INTO events/.test(text)) {
@@ -108,4 +117,34 @@ test("a marked title unpublishes only the same publisher's unmarked row", async 
   // Marked rows hash differently from the live one, so they are kept (removed).
   const marked = table.filter((r) => r.title === 'abgesagt: Adventmarkt');
   assert.ok(marked.length >= 1 && marked.every((r) => r.status === 'removed'));
+});
+
+test('two-entry squat: a live copy then its own cancellation does not keep the real row removed', async () => {
+  // The calendar posts a live copy of the victim's occurrence, then cancels it.
+  await upsertEvent({ ...base, ...evil });
+  await upsertEvent({ ...base, ...evil, cancelled: true });
+  assert.equal(table.length, 1);
+  assert.equal(table[0].status, 'removed');
+  assert.equal(table[0].removed_reason, 'cancelled');
+  // The real publisher's crawl restores it and takes ownership…
+  const res = await upsertEvent(owner);
+  assert.equal(res.restored, true);
+  assert.equal(table[0].status, 'published');
+  assert.equal(table[0].source_name, 'Gemeinde Finklham');
+  // …so the calendar's next cancellation is a cross-source claim and ignored.
+  await upsertEvent({ ...base, ...evil, cancelled: true });
+  assert.equal(table[0].status, 'published');
+});
+
+test('moderation and other removals are never revived; the same publisher does not self-restore', async () => {
+  seed({ ...owner, status: 'removed', removed_reason: 'moderation' });
+  await upsertEvent({ ...base, ...evil });
+  assert.equal(table[0].status, 'removed');
+  table[0].removed_reason = null; // dedup / non-event / legacy removal
+  await upsertEvent({ ...base, ...evil });
+  assert.equal(table[0].status, 'removed');
+  // The owner cancelled its own event; its own stale live copy does not undo that.
+  table[0].removed_reason = 'cancelled';
+  await upsertEvent(owner);
+  assert.equal(table[0].status, 'removed');
 });
