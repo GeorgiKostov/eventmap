@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // One-off, idempotent: collapse upcoming GEM2GO events that several municipal
 // sites list under one object id (lib/listing-twins.js). Keeps the best row
-// (the publisher's own copy, then the most precise pin, then the oldest) and
+// (the publisher's own copy, then the most precise pin, then the oldest) among
+// verified GEM2GO copies at the same address, and
 // sets the others to status='removed'. Nothing is deleted. The crawl applies
 // the same rule to new rows since 2026-11-14.
 //
 //   node --env-file=.env.local scripts/migrate-listing-twins.mjs [--dry-run]
 import postgres from 'postgres';
-import { gem2goObjectId, sameListingTitle, pickKeeper } from '../lib/listing-twins.js';
+import { gem2goObjectId, pickKeeper, collapsibleTwinGroups } from '../lib/listing-twins.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const sql = postgres(process.env.DATABASE_URL, {
@@ -16,9 +17,11 @@ const sql = postgres(process.env.DATABASE_URL, {
 
 try {
   const rows = await sql`
-    SELECT id, title, starts_at, town, address, geo_precision, source_url FROM events
-    WHERE status='published' AND kind='event' AND source_url ~ '[?&]detailonr=\\d+-\\d+'
-      AND left(starts_at, 10) >= to_char(now() AT TIME ZONE 'Europe/Vienna', 'YYYY-MM-DD')
+    SELECT e.id, e.title, e.starts_at, e.town, e.address, e.geo_precision, e.source_url,
+      ARRAY(SELECT s.url FROM sources s WHERE s.name = e.source_name AND s.cms = 'gem2go') AS source_urls
+    FROM events e
+    WHERE e.status='published' AND e.kind='event' AND e.source_url ~ '[?&]detailonr=\\d+-\\d+'
+      AND left(e.starts_at, 10) >= to_char(now() AT TIME ZONE 'Europe/Vienna', 'YYYY-MM-DD')
   `;
   const groups = new Map();
   for (const r of rows) {
@@ -30,14 +33,9 @@ try {
   let collapsed = 0;
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    // Same object + start but a different title is not assumed to be the same event.
-    const byTitle = [];
-    for (const r of group) {
-      const bucket = byTitle.find((b) => sameListingTitle(b[0].title, r.title));
-      if (bucket) bucket.push(r); else byTitle.push([r]);
-    }
-    for (const twins of byTitle) {
-      if (twins.length < 2) continue;
+    // Only verified GEM2GO copies with the same title and address collapse;
+    // anything else stays independent (lib/listing-twins.js).
+    for (const twins of collapsibleTwinGroups(group)) {
       const keeper = pickKeeper(twins);
       collapsed++;
       for (const r of twins) if (r.id !== keeper.id) remove.push(r.id);

@@ -130,3 +130,36 @@ test('a cancellation only unpublishes rows of the same publisher', async () => {
   assert.equal(cancellationMayUnpublish({ source_name: null }, { source_name: 'Gemeinde Finklham' }), false);
   assert.equal(cancellationMayUnpublish(ours, { source_name: null }), false);
 });
+
+test('GEM2GO listing twins: only verified GEM2GO copies of one place collapse', async () => {
+  const { collapsibleTwinGroups } = await import('../lib/listing-twins.js');
+  const url = (host) => `https://${host}/system/web/veranstaltung.aspx?detailonr=225285055-2361`;
+  const row = (id, host, address, extra = {}) => ({
+    id, title: 'Blutspende-Aktion', town: host.split('.')[1], address, geo_precision: 'town',
+    source_url: url(host), source_urls: [`https://${host}/veranstaltungen`], ...extra,
+  });
+  // Legitimate: two municipal GEM2GO sites list the same object, same address.
+  const legit = collapsibleTwinGroups([
+    row('1', 'www.obertrum.at', 'Schulstraße 1, 5162 Obertrum'),
+    row('2', 'www.mattsee.at', 'Schulstraße 1, 5162 Obertrum'),
+  ]);
+  assert.deepEqual(legit.map((g) => g.map((r) => r.id)), [['1', '2']]);
+  // A JSON-LD calendar forging the detailonr link (its row's source is not a
+  // GEM2GO site on that host) and a better postcode-town address: not a twin.
+  const forged = collapsibleTwinGroups([
+    row('1', 'www.obertrum.at', 'Schulstraße 1'),
+    row('9', 'www.obertrum.at', 'Hauptplatz 1, 4020 Linz', { source_urls: ['https://evil.example/kalender'] }),
+  ]);
+  assert.deepEqual(forged, []);
+  // Even from a GEM2GO site, a copy at a different place stays independent.
+  const elsewhere = collapsibleTwinGroups([
+    row('1', 'www.obertrum.at', 'Schulstraße 1'),
+    row('9', 'www.linz.at', 'Hauptplatz 1, 4020 Linz'),
+  ]);
+  assert.deepEqual(elsewhere, []);
+  // A different title is never assumed to be the same event.
+  assert.deepEqual(collapsibleTwinGroups([
+    row('1', 'www.obertrum.at', 'Schulstraße 1'),
+    row('2', 'www.mattsee.at', 'Schulstraße 1', { title: 'Blutspende Mattsee' }),
+  ]), []);
+});
