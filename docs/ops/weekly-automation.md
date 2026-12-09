@@ -20,7 +20,7 @@ See [the decision](../decisions/2026-10-27-no-paid-ai.md).
 > | Deterministic template copy — AI writer disabled | `lib/extract.js` → `writeDigestCopy()` |
 > | Digest assembly + frozen weekly snapshot + caption + email HTML | `lib/digest.js` |
 > | Carousel cards, 1080×1350, Latin + Cyrillic | `GET /api/social/card?channel=&slide=` |
-> | The desk (review, drop a pick, download cards, copy caption, send) | `/admin/thursday?token=<ADMIN_TOKEN>` |
+> | The desk (review, drop a pick, download cards, copy caption, send) | `/admin/thursday` (password login, session cookie) |
 > | CLI (`npm run digest -- --all --cards ./out --send`) | `scripts/weekly-digest.mjs` |
 > | Thursday cron — fresh live-edition prepare at 09:11 UTC, guarded sends at 14:11 UTC (off the hour; on-the-hour slots ran ~7h late) | `.github/workflows/weekly-digest.yml` |
 >

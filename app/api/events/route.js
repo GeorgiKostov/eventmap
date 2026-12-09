@@ -5,6 +5,7 @@ import {
 import { publicUrl } from '../../../lib/public-url.js';
 import { publicCacheHeaders } from '../../../lib/public-cache.js';
 import { parseSeasonalThemes } from '../../../lib/seasonal-events.js';
+import { limit } from '../../../lib/ratelimit.js';
 
 export const dynamic = 'force-dynamic';
 // Server-side whitelists — kept as plain string constants (not imported from
@@ -29,6 +30,10 @@ const ZOOM_TIER = 11.5; // >= pins, < cells (HANDOFF 12.0-12.6 crossfade band)
 const SPARSE_PINS_MAX = 50;
 const EVENT_CATS = new Set(['family', 'festival', 'market', 'music', 'party', 'culture', 'food', 'sport', 'workshop']);
 const PLACE_CATS = new Set(['playground', 'pool', 'park', 'trail', 'indoor_play', 'museum', 'zoo', 'climbing']);
+// Every distinct ?q= misses the edge cache and runs a LIKE scan, so it is the cheapest way to
+// make the database work. The map client debounces (400 ms, >=2 chars), so a
+// real person searching a weekend stays far below this; it matches geocode's.
+const SEARCH_LIMIT = { perHour: 120, perDay: 600 };
 
 function bad(msg) {
   return NextResponse.json({ error: msg }, { status: 400 });
@@ -128,6 +133,13 @@ export async function GET(req) {
   if (q !== null) {
     const trimmed = q.trim();
     if (!trimmed) return publicJson({ results: [] });
+    const rl = await limit(req, 'event_search', SEARCH_LIMIT);
+    if (rl) {
+      return NextResponse.json(
+        { results: [] },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfter), 'Cache-Control': 'no-store' } },
+      );
+    }
     return publicJson({ results: (await searchEvents(trimmed)).map(withCanonicalUrl) });
   }
 
