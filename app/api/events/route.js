@@ -30,7 +30,7 @@ const ZOOM_TIER = 11.5; // >= pins, < cells (HANDOFF 12.0-12.6 crossfade band)
 const SPARSE_PINS_MAX = 50;
 const EVENT_CATS = new Set(['family', 'festival', 'market', 'music', 'party', 'culture', 'food', 'sport', 'workshop']);
 const PLACE_CATS = new Set(['playground', 'pool', 'park', 'trail', 'indoor_play', 'museum', 'zoo', 'climbing']);
-// Text search is an uncached-per-query LIKE scan, so it is the cheapest way to
+// Every distinct ?q= misses the edge cache and runs a LIKE scan, so it is the cheapest way to
 // make the database work. The map client debounces (400 ms, >=2 chars), so a
 // real person searching a weekend stays far below this; it matches geocode's.
 const SEARCH_LIMIT = { perHour: 120, perDay: 600 };
