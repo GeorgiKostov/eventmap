@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { getChannel, brandName } from '../../../../lib/city-channels.js';
 import { loadDigest, loadDigestFor } from '../../../../lib/digest.js';
 import { CATS, P } from '../../../../lib/icons.js';
+import { limit } from '../../../../lib/ratelimit.js';
 
 // Weekly social carousel: one 1080×1350 (Instagram portrait) PNG per slide,
 // rendered from OUR data with OUR template. Slide 0 is the cover, slides 1..N
@@ -31,6 +32,11 @@ const INK = '#212B28';
 const MUTED = '#6D7876';
 const PAPER = '#F2F2EE';
 const PANEL = '#FFFFFF';
+// Each hit renders a 1080x1350 PNG (CPU) after a digest read (DB). Legitimate
+// fetchers are the desk, the CLI and social/OG crawlers pulling a handful of
+// cards per post, so this only bites a scripted flood. No global cap: that would
+// let one abuser block the cards for a scheduled Meta publish.
+const CARD_LIMIT = { perHour: 120, perDay: 600 };
 
 let fontCache;
 async function fonts() {
@@ -252,6 +258,13 @@ function eventSlide(digest, item, n) {
 }
 
 export async function GET(req) {
+  const rl = await limit(req, 'social_card', CARD_LIMIT);
+  if (rl) {
+    return NextResponse.json(
+      { error: 'rate limited' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfter), 'Cache-Control': 'no-store' } },
+    );
+  }
   const { searchParams } = new URL(req.url);
   const channel = getChannel(searchParams.get('channel') || 'linz');
   if (!channel) return NextResponse.json({ error: 'unknown channel' }, { status: 400 });
