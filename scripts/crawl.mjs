@@ -15,7 +15,7 @@
 //        npm run crawl -- --country AT --mode llm        (known/unknown LLM lane)
 import { createHash } from 'node:crypto';
 import {
-  upsertEvent, upsertCrawledPlace, expireFinished, getSourceByUrl, getSourcesForCrawl, getZeroYieldSources,
+  upsertEvent, upsertCrawledPlace, expireFinished, pruneRateHits, getSourceByUrl, getSourcesForCrawl, getZeroYieldSources,
   markSourceCrawled, updateSourceMeta, updateSourceStats, setSourceBlockedReason,
   dedupCandidates, updateEventFields, deleteEventsByIds, listingTwins, unpublishEvents, closeDb,
 } from '../lib/db.js';
@@ -1622,6 +1622,12 @@ async function main() {
 
   const expired = await expireFinished();
   console.log(`\nCrawl done: ${total} events upserted, ${expired} expired.`);
+  // Housekeeping on the daily schedule: expired rate-limit rows. Never fails the crawl.
+  try {
+    console.log(`Rate-limit rows pruned: ${await pruneRateHits()}.`);
+  } catch (e) {
+    console.log(`! rate-limit prune failed: ${e.message}`);
+  }
   if (extractErrors) console.log(`Provider errors: ${extractErrors} source(s) skipped without stats change — they stay due and retry next run.`);
   if (fetchErrors) console.log(`Fetch errors: ${fetchErrors} source(s) — ${quarantinedFetchErrors} returned to dead-source quarantine, ${fetchErrors - quarantinedFetchErrors} stay due for retry.`);
   if (pipelineErrors) console.log(`Pipeline errors: ${pipelineErrors} source(s) had candidates but stored none — they stay due and retry next run.`);
