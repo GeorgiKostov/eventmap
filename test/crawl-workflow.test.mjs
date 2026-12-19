@@ -24,5 +24,6 @@ test('successful crawl invalidates the SEO ISR subtree', () => {
   assert.match(workflow, /ADMIN_TOKEN: \$\{\{ secrets\.ADMIN_TOKEN \}\}/);
   assert.match(workflow, /NEXT_PUBLIC_BASE_URL: https:\/\/www\.okolo\.events/);
   assert.match(workflow, /node scripts\/refresh-seo\.mjs/);
-  assert.match(refreshScript, /'https:\/\/www\.okolo\.events'/);
+  assert.match(refreshScript, /revalidateRemote\(/);
+  assert.match(readFileSync(new URL('../lib/revalidate-remote.js', import.meta.url), 'utf8'), /'https:\/\/www\.okolo\.events'/);
 });

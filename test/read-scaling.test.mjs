@@ -39,7 +39,7 @@ test('map reads are CDN-cacheable and avoid count/reaction full-table round trip
   const route = read('app/api/events/route.js');
   const db = read('lib/db.js');
   assert.match(route, /publicCacheHeaders/);
-  assert.match(route, /filters\.source \? 300 : 60/);
+  assert.match(route, /MAP_CACHE = \{ browser: 15, edge: 1800/);
   assert.match(db, /count\(\*\) OVER \(\)/i);
   assert.match(db, /sum\(count\(\*\)\) OVER \(\)/i);
   assert.match(db, /WHERE r\.event_id=l\.id/);

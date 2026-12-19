@@ -1,8 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getChannel, weekendWindow, weekendLabel } from '../../../lib/city-channels.js';
-import { loadDigestFor } from '../../../lib/digest.js';
-import { listDigestKeys } from '../../../lib/db.js';
+import { cachedDigestFor, cachedDigestKeys } from '../../../lib/public-page-cache.js';
 import OkoloBrand from '../../okolo-brand.js';
 
 // /weekend/<city> — the stable link. It always shows the CURRENT weekend, so this
@@ -36,12 +35,12 @@ export default async function CityWeekendIndex({ params }) {
   if (!channel) notFound();
 
   const { friday } = weekendWindow(channel.tz);
-  const current = await loadDigestFor(channel, friday);
+  const current = await cachedDigestFor(channel, friday);
   if (current) redirect(`/weekend/${channel.slug}/${friday}`);
 
   // No digest for this weekend yet — show the archive instead of a dead end.
   const c = COPY[channel.lang] || COPY.en;
-  const past = (await listDigestKeys()).filter((k) => k.slug === channel.slug && k.friday < friday);
+  const past = (await cachedDigestKeys()).filter((k) => k.slug === channel.slug && k.friday < friday);
 
   return (
     <main style={{ maxWidth: 720, margin: '0 auto', padding: '48px 20px', fontFamily: 'system-ui, sans-serif', color: '#212B28' }}>

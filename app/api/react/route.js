@@ -1,7 +1,8 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { react, getEvent, REACTION_KINDS } from '../../../lib/db.js';
 import { limit, hashIp } from '../../../lib/ratelimit.js';
-import { invalidateEventLanding } from '../../../lib/event-landing-cache.js';
+import { invalidateEventLandings } from '../../../lib/event-landing-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,11 +35,18 @@ export async function POST(req) {
   }
   // Don't let the table accumulate rows for events that don't exist (or aren't
   // published) — the FK would allow it, but there'd be nothing to show them on.
-  if (!(await getEvent(id))) return NextResponse.json({ error: messages.bad }, { status: 404 });
+  const before = await getEvent(id);
+  if (!before) return NextResponse.json({ error: messages.bad }, { status: 404 });
 
   const count = await react(id, kind, hashIp(req), { on: body?.on !== false });
   // Reports flip the landing page's warning banner and interest shows a count;
   // the landing cache lives for weeks, so every reaction refreshes its event.
-  invalidateEventLanding(id);
+  invalidateEventLandings([id]);
+  // The report that reaches REPORT_MIN also takes the event off lists and
+  // suggestions. Only that one: these lists are costly to rebuild.
+  if (kind !== 'interest' && !before.report_flag && (await getEvent(id))?.report_flag) {
+    revalidateTag('seo-events');
+    revalidateTag('event-nearby');
+  }
   return NextResponse.json({ ok: true, count });
 }

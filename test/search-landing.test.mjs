@@ -12,10 +12,10 @@ test('map deep-link coordinates seed both camera and distance reference, with a 
 });
 
 test('nearby recommendations are future-starting and render on current and archived event pages', () => {
-  const db = read('lib/db.js');
+  const landing = read('lib/event-landing-cache.js');
   const page = read('app/event/[id]/page.js');
 
-  assert.match(db, /starts_at::timestamp::date\s*>=/);
+  assert.match(landing, /row\.starts_at\.slice\(0, 10\) >= eventWallNow\(row\)\.slice\(0, 10\)/);
   assert.match(page, /\{nearby\.length > 0 && \(/);
   assert.doesNotMatch(page, /isArchived && nearby\.length/);
 });

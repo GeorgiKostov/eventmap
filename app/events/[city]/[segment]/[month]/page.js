@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { seoEvents } from '../../../../../lib/db.js';
+import { cachedSeoEvents } from '../../../../../lib/public-page-cache.js';
 import { publicUrl } from '../../../../../lib/public-url.js';
 import {
   SEO_CITIES,
@@ -33,7 +33,7 @@ const load = cache(async (slug, year, month) => {
   const monthSlug = `${year}-${month}`;
   if (!resolved || !/^\d{4}$/.test(year) || !isSupportedMonth(monthSlug)) return null;
   const range = monthRange(monthSlug);
-  const result = await seoEvents({ ...resolved.city, ...range, limit: 100 });
+  const result = await cachedSeoEvents({ ...resolved.city, ...range, limit: 100 });
   return { ...resolved, monthSlug, range, ...result };
 });
 

@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { seoEvents } from '../../../lib/db.js';
+import { cachedSeoEvents } from '../../../lib/public-page-cache.js';
 import { publicUrl } from '../../../lib/public-url.js';
 import {
   SEO_CITIES,
@@ -21,7 +21,7 @@ const load = cache(async (slug) => {
   const resolved = resolveSeoCity(slug);
   if (!resolved) return null;
   const range = cityPageRange();
-  const result = await seoEvents({ ...resolved.city, ...range, limit: 80 });
+  const result = await cachedSeoEvents({ ...resolved.city, ...range, limit: 80 });
   return { ...resolved, range, ...result };
 });
 

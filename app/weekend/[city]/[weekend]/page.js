@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getChannel, weekendWindow } from '../../../../lib/city-channels.js';
-import { loadDigestFor, MIN_INDEXABLE_ITEMS, sectionsOf } from '../../../../lib/digest.js';
-import { eventLandingStatuses } from '../../../../lib/db.js';
+import { MIN_INDEXABLE_ITEMS, sectionsOf } from '../../../../lib/digest.js';
+import { cachedEventLanding } from '../../../../lib/event-landing-cache.js';
+import { cachedDigestFor } from '../../../../lib/public-page-cache.js';
 import { CATS } from '../../../../lib/icons.js';
 import { STRINGS } from '../../../../lib/i18n.js';
 import NewsletterSignup from '../../../newsletter-signup.js';
@@ -95,7 +96,7 @@ async function load(params) {
   const { city, weekend } = await params;
   const channel = getChannel(city);
   if (!channel) return null;
-  const digest = await loadDigestFor(channel, weekend);
+  const digest = await cachedDigestFor(channel, weekend);
   if (!digest) return null;
   return { channel, digest, weekend, c: COPY[channel.lang] || COPY.en };
 }
@@ -166,7 +167,8 @@ export default async function WeekendPage({ params }) {
   // Status stays separate from linkability because only published events may
   // be advertised to Google as EventScheduled below.
   const statuses = new Map(
-    (await eventLandingStatuses(digest.items.map((i) => i.id)))
+    (await Promise.all(digest.items.map((i) => cachedEventLanding(i.id))))
+      .filter(Boolean)
       .map((event) => [String(event.id), event.status]),
   );
   const returnTo = `/weekend/${channel.slug}/${weekend}`;

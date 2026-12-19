@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { getChannel, CHANNELS } from '../../../../lib/city-channels.js';
 import {
@@ -100,6 +101,9 @@ export async function POST(req) {
   if (!isAdmin(req) && !automatic) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const channel = getChannel(requestedChannel);
   if (!channel) return NextResponse.json({ error: 'unknown channel' }, { status: 400 });
+  // Any action may rewrite the frozen issue, whose public page is cached. Next
+  // applies the flush when this request finishes, so after the write below.
+  revalidateTag('digest');
   // The service token is intentionally narrower than an operator session: it
   // may trigger only a scheduled live-edition send, never edit picks, target a
   // paused city, or force a duplicate mailing.

@@ -1,8 +1,7 @@
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { getChannel, weekendWindow } from '../../../../lib/city-channels.js';
-import { seoEvents } from '../../../../lib/db.js';
-import { loadDigestFor } from '../../../../lib/digest.js';
+import { cachedDigestFor, cachedSeoEvents } from '../../../../lib/public-page-cache.js';
 import { publicUrl } from '../../../../lib/public-url.js';
 import {
   SEO_CITIES,
@@ -59,9 +58,9 @@ const load = cache(async (slug, intent) => {
   const resolved = resolveSeoCity(slug);
   if (!resolved || !INTENTS[intent]) return null;
   const range = rangeForIntent(intent);
-  const result = await seoEvents({ ...resolved.city, ...range, kids: intent === 'kinder', limit: 80 });
+  const result = await cachedSeoEvents({ ...resolved.city, ...range, kids: intent === 'kinder', limit: 80 });
   const channel = intent === 'wochenende' ? getChannel(resolved.city.slug) : null;
-  const digest = channel ? await loadDigestFor(channel, range.friday) : null;
+  const digest = channel ? await cachedDigestFor(channel, range.friday) : null;
   return { ...resolved, range, digest, ...result };
 });
 

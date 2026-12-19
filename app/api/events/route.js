@@ -28,6 +28,9 @@ const ZOOM_TIER = 11.5; // >= pins, < cells (HANDOFF 12.0-12.6 crossfade band)
 // needed (≥2 points within its 48px radius). Well under mapPins' LIMIT 800,
 // so the switch can never truncate.
 const SPARSE_PINS_MAX = 50;
+// The catalog changes with the daily crawl, so one viewport stays at the edge for
+// half an hour. At 60 s nearly every map view reached Postgres and kept it awake.
+const MAP_CACHE = { browser: 15, edge: 1800, stale: 3600 };
 const EVENT_CATS = new Set(['family', 'festival', 'market', 'music', 'party', 'culture', 'food', 'sport', 'workshop']);
 const PLACE_CATS = new Set(['playground', 'pool', 'park', 'trail', 'indoor_play', 'museum', 'zoo', 'climbing']);
 // Every distinct ?q= misses the edge cache and runs a LIKE scan, so it is the cheapest way to
@@ -159,7 +162,7 @@ export async function GET(req) {
       const { events, total, truncated } = await mapPins({ bbox, ...filters });
       return publicJson(
         { mode: 'pins', events, total, truncated },
-        { browser: 15, edge: filters.source ? 300 : 60, stale: filters.source ? 900 : 300 },
+        MAP_CACHE,
       );
     }
     // ~64px cells at the given zoom: 360deg / 2^zoom tiles, quartered.
@@ -169,12 +172,12 @@ export async function GET(req) {
       const { events, truncated } = await mapPins({ bbox, ...filters });
       return publicJson(
         { mode: 'pins', events, total, truncated },
-        { browser: 15, edge: filters.source ? 300 : 60, stale: filters.source ? 900 : 300 },
+        MAP_CACHE,
       );
     }
     return publicJson(
       { mode: 'cells', cells, total },
-      { browser: 15, edge: filters.source ? 300 : 60, stale: filters.source ? 900 : 300 },
+      MAP_CACHE,
     );
   }
   if (view) return bad('unknown view');
