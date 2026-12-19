@@ -27,8 +27,9 @@ Neon Free stops the database once 100 compute hours are used in a month (about 3
 only sleeps after five minutes without a query. Crawlers request thousands of event pages a day, so
 **a page a crawler can reach must not query Postgres per view.**
 
-- Event pages read cache entries of 10 ids (`lib/event-landing-cache.js`). One miss loads 500 ids with
-  one query and fills all of them. "Coming up nearby" is one entry per ~10 km square.
+- Event pages read compressed cache entries of 50 ids (`lib/event-landing-cache.js`). One miss loads 500
+  ids with one query and fills all of them. Vercel's runtime cache silently drops the least recently read
+  entries when full (~100 MB measured 2026-12-19; plain JSON needed ~180 MB, packed ~25 MB), so keep them packed. "Coming up nearby" is one entry per ~10 km square.
 - City lists and weekend pages read `lib/public-page-cache.js`. The key holds the date range, so
   midnight moves to a new entry without a rebuild. Ended events are filtered per request.
 - `scripts/refresh-seo.mjs` runs after each crawl: it flushes what changed since the last flush

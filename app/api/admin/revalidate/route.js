@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const MAX_IDS = 5000;
-const MAX_BUCKETS = 500;
+const MAX_BUCKETS = 100; // 5,000 events per request
 const FLUSHED_AT = 'page-cache-flushed-at';
 // Next applies a flush after the response, so a failed one goes unnoticed. Going
 // back a day flushes every change again with the next crawl.
