@@ -1329,3 +1329,10 @@ A reader flagged "BETRIEBSURLAUB last 23.12.2026 - 06.01.2026" (the source typo'
 holiday closures were on the map at all: 31 rows across last-space, Gasthof Silvia, Dorfwirt Raab. **Lesson:**
 when a reader reports a wrong field, first ask whether the row should exist; add the pattern to `lib/non-events.js`
 and backfill with `scripts/unpublish-non-events.mjs`.
+
+## 2026-12-19 — A cheap page is not a correct page
+
+The new page cache passed its test because the test counted database queries: 24 city pages needed one. They needed one because
+`{ ...city, ...monthRange }` replaced the city's `slug` with the month's, so all nine cities shared one cache entry and would have
+shown each other's events. Both reviewers caught it. **Lesson:** when a cache test looks very good, compare what two different
+pages show, not only what they cost, and spread the identifying object last.

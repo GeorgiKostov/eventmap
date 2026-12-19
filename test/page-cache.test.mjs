@@ -45,21 +45,26 @@ test('crawler-facing pages read cached data, never lib/db.js directly', () => {
 });
 
 test('a cached list moves a series on to its next date and drops finished ones', () => {
-  const day = { country: 'AT', all_day: false };
+  const row = { country: 'AT', all_day: 0, in_city: true, ongoing: false, distance_km: 1 };
+  const on = (id, from, to, more = {}) => ({ ...row, id, starts_at: `2026-12-19T${from}`, ends_at: `2026-12-19T${to}`, ...more });
+  const noon = at('2026-12-19T12:00:00Z'); // 13:00 in Vienna
   const events = [
-    { ...day, id: '1', title: 'Zoo', starts_at: '2026-12-19T08:00', ends_at: '2026-12-19T09:00', later: [
-      { id: '2', starts_at: '2026-12-19T10:00', ends_at: '2026-12-19T11:00' },
-      { id: '3', starts_at: '2026-12-19T16:00', ends_at: '2026-12-19T17:00' },
-    ] },
-    { ...day, id: '4', title: 'Frühstück', starts_at: '2026-12-19T08:00', ends_at: '2026-12-19T09:00', later: null },
-    { ...day, id: '5', title: 'Konzert', starts_at: '2026-12-19T20:00', later: null },
-    { ...day, id: '6', title: 'Spare', starts_at: '2026-12-19T21:00', later: null },
+    on('1', '08:00', '09:00', { title: 'Zoo', is_free: 1, later: [on('2', '10:00', '11:00'), on('3', '21:00', '22:00', { is_free: 0 })] }),
+    on('4', '08:00', '09:00'),
+    on('5', '20:00', '21:00'),
+    on('6', '21:30', '22:00'),
+    on('7', '14:00', '15:00', { in_city: false }),
   ];
-  const { events: shown, total } = currentSeries({ events, total: 50 }, 2, at('2026-12-19T12:00:00Z'));
-  assert.deepEqual(shown.map((ev) => ev.id), ['3', '5']);
-  assert.equal(shown[0].title, 'Zoo');
-  assert.equal('later' in shown[0], false);
-  assert.equal(total, 49);
+  const list = currentSeries({ events, total: 5 }, 3, noon);
+  // The next date brings its own price and takes its own place in the order.
+  assert.deepEqual(list.events.map((ev) => [ev.id, ev.is_free]), [['5', undefined], ['3', 0], ['6', undefined]]);
+  assert.equal('later' in list.events[1], false);
+  assert.equal(list.total, 4);
+  assert.equal(list.exhausted, false);
+  // Too few stored rows left for the page, or a series with more dates than stored.
+  assert.equal(currentSeries({ events, total: 50 }, 5, noon).exhausted, true);
+  const long = on('a', '07:00', '08:00', { later: ['b', 'c', 'd', 'e'].map((id) => on(id, '08:00', '09:00')) });
+  assert.equal(currentSeries({ events: [long], total: 1 }, 3, noon).exhausted, true);
 });
 
 test('every city keeps its own month page in the cache', () => {

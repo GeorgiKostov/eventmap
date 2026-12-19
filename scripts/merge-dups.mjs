@@ -23,9 +23,8 @@
 // only cluster with another listing that shares their starts_at day; a
 // same event listed with different start dates across sources will NOT be
 // caught here (out of scope — see report note below if it happens).
-import { publishedEvents, updateEventFields, deleteEventsByIds, closeDb } from '../lib/db.js';
+import { publishedEvents, updateEventFields, unpublishEvents, closeDb } from '../lib/db.js';
 import { findDuplicate, mergePlan } from '../lib/dedup.js';
-import { revalidateRemote } from '../lib/revalidate-remote.js';
 
 const WRITE = process.argv.includes('--write');
 
@@ -133,11 +132,10 @@ async function main() {
     console.log('\nApplying...');
     for (const { canonicalId, patch, dropIds } of plan) {
       if (Object.keys(patch).length) await updateEventFields(canonicalId, patch);
-      const removed = await deleteEventsByIds(dropIds);
+      // Not a DELETE: the next page refresh finds the rows, and a recrawl can't re-add them.
+      const removed = await unpublishEvents(dropIds);
       console.log(`  cluster canonical #${canonicalId}: enriched + removed ${removed} row(s)`);
     }
-    // Deleted rows leave no trace for the crawl's refresh, so name them here.
-    await revalidateRemote(plan.flatMap((p) => p.dropIds));
     console.log('Done.');
   } else {
     console.log('\nDry run — no changes applied. Re-run with --write to apply.');
