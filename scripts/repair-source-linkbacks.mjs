@@ -30,7 +30,7 @@ for (const event of events) {
   } catch {
     link = bases[0];
   }
-  await sql`UPDATE events SET source_url=${link} WHERE id=${event.id}`;
+  await sql`UPDATE events SET source_url=${link}, updated_at=now() WHERE id=${event.id}`;
   repaired++;
 }
 console.log(`Legacy linkbacks repaired: ${repaired}; ambiguous and unchanged: ${ambiguous}.`);

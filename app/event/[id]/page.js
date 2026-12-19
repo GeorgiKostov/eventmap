@@ -155,7 +155,7 @@ export default async function EventPage({ params, searchParams }) {
 
   return (
     <main style={{ maxWidth: 640, margin: '0 auto', padding: '32px 20px 72px', fontFamily: 'var(--font-body)' }}>
-      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />}
+      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}
       <EventLandingView
         eventId={String(ev.id)}
         status={ev.status}

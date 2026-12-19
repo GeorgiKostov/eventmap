@@ -88,6 +88,7 @@ export async function GET(req) {
   if (!isAdmin(req)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const channel = getChannel(searchParams.get('channel') || 'linz');
   if (!channel) return NextResponse.json({ error: 'unknown channel' }, { status: 400 });
+  revalidateTag('digest'); // opening the desk can freeze a new issue
   return NextResponse.json({
     channels: CHANNELS.map((c) => ({ slug: c.slug, label: c.label, handle: c.handle, lang: c.lang })),
     ...(await snapshot(channel)),

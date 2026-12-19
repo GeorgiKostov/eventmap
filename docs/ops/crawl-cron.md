@@ -21,9 +21,28 @@ The weekly paid lane, model budget and model credentials are removed.
 - One workflow run at a time respects geocoding limits. Never run overlapping local
   crawls against the same geocoder/IP.
 
+## Page cache and database hours
+
+Neon Free stops the database once 100 compute hours are used in a month (about 3.3 a day), and it
+only sleeps after five minutes without a query. Crawlers request thousands of event pages a day, so
+**a page a crawler can reach must not query Postgres per view.**
+
+- Event pages read cache entries of 10 ids (`lib/event-landing-cache.js`). One miss loads 500 ids with
+  one query and fills all of them. "Coming up nearby" is one entry per ~10 km square.
+- City lists and weekend pages read `lib/public-page-cache.js`. The key holds the date range, so
+  midnight moves to a new entry without a rebuild. Ended events are filtered per request.
+- `scripts/refresh-seo.mjs` runs after each crawl: it flushes what changed since the last flush
+  (`updated_at`), then refills it, plus today's and tomorrow's lists, while the database is awake.
+  `upsertEvent` leaves unchanged rows untouched, so `updated_at` means a real change. Keep it that way.
+- Any script that edits events or a frozen weekend issue directly should end with
+  `npm run refresh:seo`. Without it a weekend page can lag twelve hours, an event page until the next crawl.
+- After a deploy that changes a cache key or the stored columns, run `npm run refresh:seo -- --all` once.
+- New crawler-facing page? Read through `persist()` (`lib/persistent-cache.js`), never `lib/db.js`
+  (`test/page-cache.test.mjs` checks the existing ones).
+
 ## Required workflow secrets
 
-Only `DATABASE_URL` (Supabase) and `ADMIN_TOKEN` (SEO invalidation). No Gemini,
+Only `DATABASE_URL` (Neon) and `ADMIN_TOKEN` (SEO invalidation). No Gemini,
 Anthropic, OpenAI or xAI credential belongs in a workflow. The newsletter workflow
 also has no AI credentials and uses template copy.
 

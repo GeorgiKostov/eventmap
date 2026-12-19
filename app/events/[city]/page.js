@@ -21,7 +21,7 @@ const load = cache(async (slug) => {
   const resolved = resolveSeoCity(slug);
   if (!resolved) return null;
   const range = cityPageRange();
-  const result = await cachedSeoEvents({ ...resolved.city, ...range, limit: 80 });
+  const result = await cachedSeoEvents({ ...range, ...resolved.city, limit: 80 });
   return { ...resolved, range, ...result };
 });
 

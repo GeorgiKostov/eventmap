@@ -70,3 +70,10 @@ jobs:
           # No GEMINI/ANTHROPIC key needed: cms='pflaster' is an `exclusive`
           # structured route, so this source never takes the LLM path.
         run: node scripts/crawl.mjs --url https://pflasterspektakel.at/de/programm/tagesprogramm/
+
+      # Without this the new performances stay 404 until the nightly crawl.
+      - name: Refresh cached pages
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          NEXT_PUBLIC_BASE_URL: https://www.okolo.events
+        run: node scripts/refresh-seo.mjs

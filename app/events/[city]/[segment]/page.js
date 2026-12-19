@@ -58,7 +58,7 @@ const load = cache(async (slug, intent) => {
   const resolved = resolveSeoCity(slug);
   if (!resolved || !INTENTS[intent]) return null;
   const range = rangeForIntent(intent);
-  const result = await cachedSeoEvents({ ...resolved.city, ...range, kids: intent === 'kinder', limit: 80 });
+  const result = await cachedSeoEvents({ ...range, ...resolved.city, kids: intent === 'kinder', limit: 80 });
   const channel = intent === 'wochenende' ? getChannel(resolved.city.slug) : null;
   const digest = channel ? await cachedDigestFor(channel, range.friday) : null;
   return { ...resolved, range, digest, ...result };

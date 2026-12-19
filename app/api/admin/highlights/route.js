@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { isAdmin } from '../../../../lib/admin-auth.js';
 import { listHighlights, setHighlight, clearHighlight, getEvent } from '../../../../lib/db.js';
@@ -20,6 +21,7 @@ export async function GET(req) {
 export async function POST(req) {
   if (!isAdmin(req)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const body = await req.json().catch(() => ({}));
+  revalidateTag('event-highlights'); // applied when the request finishes, after the write
 
   if (body.action === 'clear') {
     if (body.id == null) return NextResponse.json({ error: 'id is required' }, { status: 400 });

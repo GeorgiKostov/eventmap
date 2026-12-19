@@ -13,7 +13,9 @@ export const maxDuration = 300;
 const MAX_IDS = 5000;
 const MAX_BUCKETS = 500;
 const FLUSHED_AT = 'page-cache-flushed-at';
-const OVERLAP_MS = 10 * 60 * 1000;
+// Next applies a flush after the response, so a failed one goes unnoticed. Going
+// back a day flushes every change again with the next crawl.
+const OVERLAP_MS = 26 * 3600 * 1000;
 
 const numbers = (value, max) => (Array.isArray(value) ? value : [])
   .map(Number).filter((n) => Number.isSafeInteger(n) && n >= 0).slice(0, max);
@@ -51,7 +53,7 @@ export async function POST(req) {
   }
 
   const startedAt = Date.now();
-  const since = Number(await metaGet(FLUSHED_AT)) || startedAt - 48 * 3600 * 1000;
+  const since = Number(await metaGet(FLUSHED_AT)) || startedAt - 24 * 3600 * 1000;
   const changed = await changedEventIds(since - OVERLAP_MS);
   const ids = [...new Set([...numbers(body.ids, MAX_IDS), ...changed.map(Number)])];
 

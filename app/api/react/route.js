@@ -1,8 +1,8 @@
-import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { react, getEvent, REACTION_KINDS } from '../../../lib/db.js';
 import { limit, hashIp } from '../../../lib/ratelimit.js';
-import { invalidateEventLandings } from '../../../lib/event-landing-cache.js';
+import { invalidateEventLandings, invalidateNearby } from '../../../lib/event-landing-cache.js';
+import { invalidateSeoEventsNear } from '../../../lib/public-page-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,10 +43,10 @@ export async function POST(req) {
   // the landing cache lives for weeks, so every reaction refreshes its event.
   invalidateEventLandings([id]);
   // The report that reaches REPORT_MIN also takes the event off lists and
-  // suggestions. Only that one: these lists are costly to rebuild.
+  // suggestions around it. Only that one: these lists are costly to rebuild.
   if (kind !== 'interest' && !before.report_flag && (await getEvent(id))?.report_flag) {
-    revalidateTag('seo-events');
-    revalidateTag('event-nearby');
+    invalidateSeoEventsNear(before);
+    invalidateNearby(before);
   }
   return NextResponse.json({ ok: true, count });
 }

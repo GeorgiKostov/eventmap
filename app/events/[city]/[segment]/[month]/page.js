@@ -33,7 +33,7 @@ const load = cache(async (slug, year, month) => {
   const monthSlug = `${year}-${month}`;
   if (!resolved || !/^\d{4}$/.test(year) || !isSupportedMonth(monthSlug)) return null;
   const range = monthRange(monthSlug);
-  const result = await cachedSeoEvents({ ...resolved.city, ...range, limit: 100 });
+  const result = await cachedSeoEvents({ ...range, ...resolved.city, limit: 100 });
   return { ...resolved, monthSlug, range, ...result };
 });
 

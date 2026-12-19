@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { hasEnded } from '../lib/event-ended.js';
+import { hasEnded, currentSeries } from '../lib/event-ended.js';
+import { SEO_CITIES, monthRange } from '../lib/seo-pages.js';
 import { rankNearby } from '../lib/nearby-rank.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -41,6 +42,45 @@ test('crawler-facing pages read cached data, never lib/db.js directly', () => {
     'app/events/[city]/page.js', 'app/events/[city]/[segment]/page.js', 'app/events/[city]/[segment]/[month]/page.js',
     'app/weekend/[city]/page.js', 'app/weekend/[city]/[weekend]/page.js',
   ]) assert.doesNotMatch(read(path), /lib\/db\.js|loadDigestFor\(/, path);
+});
+
+test('a cached list moves a series on to its next date and drops finished ones', () => {
+  const day = { country: 'AT', all_day: false };
+  const events = [
+    { ...day, id: '1', title: 'Zoo', starts_at: '2026-12-19T08:00', ends_at: '2026-12-19T09:00', later: [
+      { id: '2', starts_at: '2026-12-19T10:00', ends_at: '2026-12-19T11:00' },
+      { id: '3', starts_at: '2026-12-19T16:00', ends_at: '2026-12-19T17:00' },
+    ] },
+    { ...day, id: '4', title: 'Frühstück', starts_at: '2026-12-19T08:00', ends_at: '2026-12-19T09:00', later: null },
+    { ...day, id: '5', title: 'Konzert', starts_at: '2026-12-19T20:00', later: null },
+    { ...day, id: '6', title: 'Spare', starts_at: '2026-12-19T21:00', later: null },
+  ];
+  const { events: shown, total } = currentSeries({ events, total: 50 }, 2, at('2026-12-19T12:00:00Z'));
+  assert.deepEqual(shown.map((ev) => ev.id), ['3', '5']);
+  assert.equal(shown[0].title, 'Zoo');
+  assert.equal('later' in shown[0], false);
+  assert.equal(total, 49);
+});
+
+test('every city keeps its own month page in the cache', () => {
+  // monthRange() carries a slug of its own; spread last, it would replace the
+  // city's and all nine cities would share one entry.
+  assert.ok(monthRange('2027-01').slug && SEO_CITIES[0].slug);
+  for (const path of ['app/events/[city]/page.js', 'app/events/[city]/[segment]/page.js', 'app/events/[city]/[segment]/[month]/page.js']) {
+    assert.match(read(path), /cachedSeoEvents\(\{ \.\.\.range, \.\.\.resolved\.city,/, path);
+  }
+  assert.match(read('lib/public-page-cache.js'), /\.\.\.query, \.\.\.city/);
+});
+
+test('an unknown weekend date is answered from the list of issues', () => {
+  const digest = read('lib/public-page-cache.js').match(/export async function cachedDigestFor[\s\S]*?\n}\n/)[0];
+  assert.ok(digest.indexOf('if (!known) return null') < digest.indexOf('loadDigestFor('));
+});
+
+test('a job that writes issues or events refreshes the cached pages', () => {
+  for (const name of ['crawl', 'pflasterspektakel', 'weekly-digest']) {
+    assert.match(read(`.github/workflows/${name}.yml`), /scripts\/refresh-seo\.mjs/, name);
+  }
 });
 
 test('cache keys do not depend on minified source text', () => {

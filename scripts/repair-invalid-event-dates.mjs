@@ -8,6 +8,6 @@ const sql = postgres(process.env.DATABASE_URL || '', {
 });
 const rows = await sql`SELECT id, starts_at FROM events WHERE kind='event' AND status='published'`;
 const ids = rows.filter((row) => !validLocalEventTime(row.starts_at)).map((row) => row.id);
-if (ids.length) await sql`UPDATE events SET status='expired' WHERE id = ANY(${ids})`;
+if (ids.length) await sql`UPDATE events SET status='expired', updated_at=now() WHERE id = ANY(${ids})`;
 console.log(`Invalid event dates quarantined: ${ids.length} published row(s).`);
 await sql.end();

@@ -49,6 +49,8 @@ report the count only. Unsupported newsletter country: prepare, report delivery 
    venue or quality claim; no source prose. The deterministic fallback is fine when nothing improves it.
 5. Re-run `check-picks.mjs`; continue only at exit 0. Put both summaries in the report.
 6. Newsletter visuals: seasonal banner only when an actual pick matches the season and dates.
+7. After the last `saveDigest` of the run: `npm run refresh:seo` once, so the cached public weekend
+   pages show the final issue before anything links to them.
 
 ## 4. Social: carousel + reel (per channel with its own targets)
 
