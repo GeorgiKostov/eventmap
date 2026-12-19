@@ -49,7 +49,7 @@ test('a cached list moves a series on to its next date and drops finished ones',
   const on = (id, from, to, more = {}) => ({ ...row, id, starts_at: `2026-12-19T${from}`, ends_at: `2026-12-19T${to}`, ...more });
   const noon = at('2026-12-19T12:00:00Z'); // 13:00 in Vienna
   const events = [
-    on('1', '08:00', '09:00', { title: 'Zoo', is_free: 1, later: [on('2', '10:00', '11:00'), on('3', '21:00', '22:00', { is_free: 0 })] }),
+    on('1', '08:00', '09:00', { title: 'Zoo', is_free: 1, later: [on('2', '10:00', '11:00'), on('3', '21:00', '22:00', { title: 'Zoo', is_free: 0 })] }),
     on('4', '08:00', '09:00'),
     on('5', '20:00', '21:00'),
     on('6', '21:30', '22:00'),
@@ -58,13 +58,23 @@ test('a cached list moves a series on to its next date and drops finished ones',
   const list = currentSeries({ events, total: 5 }, 3, noon);
   // The next date brings its own price and takes its own place in the order.
   assert.deepEqual(list.events.map((ev) => [ev.id, ev.is_free]), [['5', undefined], ['3', 0], ['6', undefined]]);
+  assert.equal(list.events[1].title, 'Zoo');
   assert.equal('later' in list.events[1], false);
   assert.equal(list.total, 4);
   assert.equal(list.exhausted, false);
   // Too few stored rows left for the page, or a series with more dates than stored.
   assert.equal(currentSeries({ events, total: 50 }, 5, noon).exhausted, true);
+  const moved = [on('1', '08:00', '09:00', { later: [on('2', '22:00', '23:00')] }), on('3', '20:00', '21:00')];
+  assert.equal(currentSeries({ events: moved, total: 2 }, 2, noon).exhausted, false);
+  assert.equal(currentSeries({ events: moved, total: 3 }, 2, noon).exhausted, true); // one at 21:00 may be missing
   const long = on('a', '07:00', '08:00', { later: ['b', 'c', 'd', 'e'].map((id) => on(id, '08:00', '09:00')) });
   assert.equal(currentSeries({ events: [long], total: 1 }, 3, noon).exhausted, true);
+});
+
+test('the stored next date carries every field of a listed row', () => {
+  const query = read('lib/db.js').match(/export async function seoEvents[\s\S]*?\n}\n/)[0];
+  const listed = query.match(/\n    SELECT (id,title[^\n]*),later,/)[1].split(',');
+  for (const field of [...listed, 'distance_km']) assert.match(query, new RegExp(`'${field}', `), field);
 });
 
 test('every city keeps its own month page in the cache', () => {
