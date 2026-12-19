@@ -1,5 +1,12 @@
 # Lessons
 
+## 2026-12-19 — A cache that accepts every write can still be dropping entries
+
+The first Neon fix refilled 28,881 event copies, every request returned 200 and pages were fast, yet
+Vercel's runtime cache had silently evicted 40% of them and Postgres never slept. **Lesson:** size the
+whole data set before caching it, then prove the goal itself: count database queries while loading
+random pages, and check that the database actually suspended. Speed and status codes prove neither.
+
 ## 2026-10-27 — API caps are not permission to spend
 
 George rejected background AI charges, including small Gemini bills. A bounded API budget
